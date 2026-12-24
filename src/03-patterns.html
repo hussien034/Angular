@@ -1,0 +1,202 @@
+<section id="patterns">
+  <h2>الـ Design Patterns في المشروع <span class="en">Design patterns — verified in code</span></h2>
+  <p class="lead">كل pattern هنا اتأكدنا إنه موجود فعلاً في الكود. في الإنترفيو قول: "استخدمت الـ pattern ده في مشروع حقيقي عشان كذا، وعيبه كذا".</p>
+
+  <div class="card">
+    <div class="pattern-head"><h3>1. Chain of Responsibility</h3><span class="en">HTTP Interceptors</span></div>
+    <p><b>الفكرة:</b> الـ request بيعدّي على سلسلة handlers. كل واحد يقرر: يعالجه، أو يعدّله ويبعته للي بعده (<code>next(req)</code>).</p>
+    <span class="file">projects/shared/src/lib/interceptors/in-flight-get-dedupe.interceptor.ts</span>
+<pre><code>if (req.method !== 'GET' || req.responseType !== 'json') return next(req);   // مش شغلي ← عدّيه
+const key = `${req.urlWithParams}|${headers}`;
+const existing = inFlight.get(key);
+if (existing) return existing.pipe(map(withOwnBody));
+const shared$ = next(req).pipe(finalize(() =&gt; inFlight.delete(key)), share());
+inFlight.set(key, shared$);
+return shared$.pipe(map(withOwnBody));</code></pre>
+    <div class="note warn"><b>عيب:</b> <code>TokenInterceptor</code> بيعمل 4 حاجات (headers، refresh، رسائل الأخطاء، logout)، وده كسر لـ Single Responsibility. وكمان في خلط بين interceptors قديمة (class + DI) وجديدة (functional).</div>
+  </div>
+
+  <div class="card">
+    <div class="pattern-head"><h3>2. Facade</h3><span class="en">GlobalService</span></div>
+    <p><b>الفكرة:</b> واجهة واحدة بسيطة قدام أنظمة كتير معقدة. الـ component يقول <code>showSnackbar('common.addDone')</code> ومش محتاج يعرف <code>MatSnackBar</code> ولا الترجمة ولا الـ overlay.</p>
+    <span class="file">projects/shared/src/lib/services/global.service.ts</span>
+<pre><code>showSnackbar(message, panelClass = LIGHT, duration = 5000) { ... }
+showSidenav(component, data) { this.toggle(); this.setComponent(component, data); }
+httpPost&lt;T&gt;(url, body, destroyRef) { return this.#http.post&lt;T&gt;(url, body).pipe(takeUntilDestroyed(destroyRef)); }</code></pre>
+    <div class="note warn"><b>عيب:</b> الـ Facade بقى <b>God Service</b> (531 سطر): snackbar وdialog وsidenav وpolling وHTTP. والأفضل تقسيمه لـ <code>NotificationService</code> و<code>SidePanelService</code> و<code>ApiClient</code>.</div>
+  </div>
+
+  <div class="card">
+    <div class="pattern-head"><h3>3. Strategy</h3><span class="en">RouteReuseStrategy · DateAdapter · PaginatorIntl</span></div>
+    <p><b>الفكرة:</b> Angular بيعرّف "عقد" (abstract class)، وإنت بتبدّل الطريقة اللي بيتنفّذ بيها من غير ما تلمس كود Angular نفسه.</p>
+    <span class="file">projects/ppo-customer-portal/src/app/core/route-reuse/keep-alive-on-back.route-reuse-strategy.ts</span>
+<pre><code>export class KeepAliveOnBackRouteReuseStrategy extends BaseRouteReuseStrategy {
+  override shouldDetach(route) { return route.routeConfig?.data?.[KEEP_ALIVE_ON_BACK] === true; }
+  override store(route, handle) { ... this.#kept.set(config, { handle, userId: this.#currentUserId() }); }
+  // مش بيستخدم inject(Router) عشان الـ Router نفسه بيتبني بالـ strategy دي ← circular dependency
+  #currentUserId() { return this.#injector.get(AuthService).userId() ?? null; }
+}
+// app.config.ts
+{ provide: RouteReuseStrategy, useClass: KeepAliveOnBackRouteReuseStrategy }</code></pre>
+    <p>بيرجّع الصفحة المحفوظة بس لو: الرجوع كان بزرار Back في المتصفح، والمستخدم مخرجش من نفس القسم، ولسه نفس المستخدم (أمان). غير كده بيعمل <code>destroy()</code> عشان ميبقاش في memory leak.</p>
+  </div>
+
+  <div class="card">
+    <div class="pattern-head"><h3>4. Dependency Inversion (Ports &amp; Adapters)</h3><span class="en">Abstract class as DI token</span></div>
+    <p><b>الفكرة:</b> مكتبة family-services محتاجة "تفتح تفاصيل قضية"، بس مينفعش تعتمد على البوابة. فبتعرّف <b>عقد</b>، والبوابة هي اللي بتنفّذه.</p>
+<pre><code>// family-services (المكتبة) — Port
+export abstract class CaseDetailsViewer { abstract open(request: CaseDetailsViewRequest): void; }
+
+// customer-portal (التطبيق) — Adapter
+export class PortalCaseDetailsViewer extends CaseDetailsViewer { open(req) { this.#dialog.open(...); } }
+
+// app.config.ts
+{ provide: CaseDetailsViewer, useClass: PortalCaseDetailsViewer }
+
+// الاستخدام — optional: لو مفيش تطبيق وفّره، الميزة بتختفي بهدوء
+#viewer = inject(CaseDetailsViewer, { optional: true });</code></pre>
+    <div class="note good"><b>ليه abstract class مش interface؟</b> الـ interface بيختفي بعد الـ compile، فمينفعش يبقى DI token. الـ abstract class بيفضل موجود وقت التشغيل. وفي الاختبارات بيتعمل له mock بسهولة: <code>jasmine.createSpyObj&lt;CaseDetailsViewer&gt;</code>.</div>
+  </div>
+
+  <div class="card">
+    <div class="pattern-head"><h3>5. Adapter</h3><span class="en">CustomDateAdapter · response mappers</span></div>
+    <span class="file">projects/shared/src/lib/adapters/custom-date-adapter.ts</span>
+<pre><code>export class CustomDateAdapter extends NativeDateAdapter {
+  // بيحوّل بين DD/MM/YYYY والأرقام العربية وبين Date، وبيرفض تواريخ مستحيلة زي 31/02
+}
+{ provide: DateAdapter, useClass: CustomDateAdapter }</code></pre>
+    <p>وفي adapters صغيرة للـ responses، زي <code>mapGlobalEnumsToOptions</code> اللي بيحوّل <code>{id, arabicName}</code> لـ <code>{id, name}</code>، و<code>resourceId ?? id</code> عشان يوحّد شكلين مختلفين للـ response.</p>
+  </div>
+
+  <div class="card">
+    <div class="pattern-head"><h3>6. Template Method</h3><span class="en">CustomDataSource · AbstractReportPage · BaseCrudService</span></div>
+    <p><b>الفكرة:</b> الـ base class بيحدد خطوات الخوارزمية، والـ subclass بيغيّر خطوة معينة (hook).</p>
+<pre><code>// CustomDataSource: الخوارزمية ثابتة في connect()، والـ hook هو adaptPage()
+protected adaptPage(data) { return data; }
+
+// CriteriaRequiredDataSource
+override adaptPage(data) { ... }
+
+// AbstractReportPage.printReport() بيستدعي:
+beforePrintCommit() → beforePrint() → beforePrintAsync() → printCopies()</code></pre>
+    <div class="note warn"><b>عيب:</b> الوراثة العميقة. <code>AbstractReportPage</code> بيعمل inject لأكتر من 8 services، فكل subclass بيورث coupling مخفي. في Angular الحديث، الـ composition (services + inputs) غالباً أحسن.</div>
+  </div>
+
+  <div class="card">
+    <div class="pattern-head"><h3>7. Observer</h3><span class="en">RxJS Subjects · Signals · effect</span></div>
+<pre><code>// Subject خاص، والبرة بيشوفوه read-only بس
+#closedEmittier = new Subject&lt;any&gt;();
+get sidenavCloseEmittier() { return this.#closedEmittier.asObservable(); }
+
+// Parent → Child عن طريق stream، والـ child بيمنع الضغط المزدوج بـ exhaustMap
+readonly payload$ = new Subject&lt;unknown&gt;();          // outgoing-incoming-form
+payload$ = input&lt;Observable&lt;unknown&gt; | null&gt;();       // document-folders
+this.payload$()?.pipe(exhaustMap(p =&gt; this.createRecord()!(p)))</code></pre>
+  </div>
+
+  <div class="card">
+    <div class="pattern-head"><h3>8. Command / Callback injection</h3><span class="en">CreateRecordFn</span></div>
+    <p><b>الفكرة:</b> الـ component المشترك (<code>document-folders</code>) محتاج "ينشئ السجل وبعدين يرفع المرفقات"، بس هو ميعرفش السجل ده نوعه إيه. فالـ parent بيبعتله <b>الأمر</b> نفسه كـ function.</p>
+<pre><code>export type CreateRecordFn = (payload: unknown) =&gt; Observable&lt;number&gt;;
+createRecord = input&lt;CreateRecordFn | null&gt;(null);      // document-folders
+
+readonly createMailRecord: CreateRecordFn = (payload) =&gt;
+  this.#globalService.httpPost(APIs().mailRecordRegister, payload, this.#destroyRef).pipe(map(...));</code></pre>
+  </div>
+
+  <div class="card">
+    <div class="pattern-head"><h3>9. Configuration via Inputs (Open/Closed)</h3><span class="en">case-fee-items-rule · select-search-field</span></div>
+    <p>component واحد بيتستخدم في 6 شاشات رسوم، وكل شاشة بتغيّر سلوكه بـ inputs من غير ما تعدّل الكود المشترك.</p>
+<pre><code>showMoneyRange = input&lt;boolean&gt;(false);
+allowDuplicateFeeItems = input&lt;boolean&gt;(false);   // اتضاف لحل bug «بيان مسجل من قبل» في رسوم الاستخراجات
+prefillFirstRowOnEdit = input&lt;boolean&gt;(false);
+otherRequistBody = model&lt;FeeParentRequestDetailed[]&gt;([]);  // two-way binding
+
+&lt;family-setting-case-fee-items-rule [showMoneyRange]="false" [allowDuplicateFeeItems]="true" /&gt;</code></pre>
+    <div class="note warn"><b>عيب:</b> كل ما تزود flag، الـ component بيكبر (أكتر من 1,200 سطر) والحالات بتتضاعف. لما الـ flags تكتر، فكّر في <b>Strategy</b> (تبعت object فيه السلوك) أو في components أصغر بالـ composition.</div>
+  </div>
+
+  <div class="card">
+    <div class="pattern-head"><h3>10. Registry / Lookup Map</h3><span class="en">APIs() · enumSignalMap · ErrorCodes</span></div>
+<pre><code>private enumSignalMap: Partial&lt;Record&lt;LookupEnums, WritableSignal&lt;Option[]&gt;&gt;&gt; = {
+  [LookupEnums.MAIL_DELIVERY_METHOD]: this.mailDeliveryMethods,
+  [LookupEnums.MAIL_CLASSIFICATION]:  this.mailClassifications,
+};
+// request واحد بيجيب كل الـ lookups، وsetEnums بتملا كل signal من الـ map — بدل if/else طويلة</code></pre>
+    <div class="note warn"><b>عيب في <code>APIs()</code>:</b> كل نداء بيبني حوالي 880 string من الأول، والـ params من نوع <code>any</code>. والبديل: functions صغيرة typed لكل domain، زي <code>mailRecordApi.update(id)</code>.</div>
+  </div>
+
+  <div class="card">
+    <div class="pattern-head"><h3>11. Singleton &amp; InjectionToken with factory</h3><span class="en">providedIn: 'root'</span></div>
+<pre><code>export const DOCUMENT_PRINTER_SDK_LOADER = new InjectionToken&lt;() =&gt; Promise&lt;DynamsoftWebTwainEnv&gt;&gt;(
+  'DOCUMENT_PRINTER_SDK_LOADER', { providedIn: 'root', factory: () =&gt; loadDynamsoftWebTwain });</code></pre>
+    <p>الـ token ليه قيمة افتراضية، والاختبارات تقدر تبدّله بـ fake من غير ما تحمّل SDK الطابعة الحقيقي.</p>
+  </div>
+
+  <div class="card">
+    <div class="pattern-head"><h3>12. Directives (سلوك قابل لإعادة الاستخدام)</h3><span class="en">Structural &amp; attribute directives</span></div>
+<pre><code>// Structural — بيضيف/يشيل view حسب الصلاحية، بـ signal inputs + effect
+&lt;button *hasRole="'FEES_EXTRACTIONS_EDIT'; operator: 'AND'"&gt;تعديل&lt;/button&gt;
+
+// Attribute — بيمنع حروف معينة ويحوّل الأرقام العربية
+&lt;input blockInvalidInput [allowedChars]="'.'" /&gt;</code></pre>
+  </div>
+
+  <div class="card">
+    <div class="pattern-head"><h3>13. Single-flight / Request coalescing</h3><span class="en">Token refresh · dedupe · issuance</span></div>
+<pre><code>// لو 5 requests رجعوا 401 مع بعض، يحصل refresh واحد بس، والباقي يستنى
+if (!this.#isRefreshing) { this.#isRefreshing = true; this.#refreshTokenSubject.next(null); /* refresh */ }
+return this.#refreshTokenSubject.pipe(filter(t =&gt; t !== null), take(1), switchMap(t =&gt; next(addToken(req, t))));
+
+// نفس الفكرة بـ Promise:
+this.#issuance ??= this.#issue().finally(() =&gt; (this.#issuance = null));</code></pre>
+  </div>
+
+  <div class="card">
+    <div class="pattern-head"><h3>14. Guards (functional)</h3><span class="en">CanMatchFn · CanActivateFn</span></div>
+<pre><code>export const roleGuard: CanMatchFn = (route) =&gt; {
+  const roles = inject(RolesService);
+  if (roles.isSuperAdmin()) return true;
+  const perms = route.data?.['permissions'] ?? [];
+  return route.data?.['requireAllPermissions'] ? roles.hasAllPermissions(perms) : roles.hasAnyPermission(perms);
+};</code></pre>
+  </div>
+</section>
+
+<section id="modern">
+  <h2>Angular الحديث بالأرقام <span class="en">Modern Angular adoption</span></h2>
+  <p class="lead">الأرقام دي تقدر تقولها في الإنترفيو عشان توضّح إن المشروع ماشي بأسلوب Angular الحديث.</p>
+  <table>
+    <tr><th>الحديث</th><th>العدد</th><th>القديم</th><th>العدد</th></tr>
+    <tr><td><code>input()</code></td><td class="num">1,550</td><td><code>@Input</code></td><td class="num">49</td></tr>
+    <tr><td><code>output()</code></td><td class="num">351</td><td><code>@Output</code></td><td class="num">5</td></tr>
+    <tr><td><code>viewChild()</code></td><td class="num">292</td><td><code>@ViewChild</code></td><td class="num">15</td></tr>
+    <tr><td><code>takeUntilDestroyed</code></td><td class="num">1,064</td><td><code>ngOnDestroy</code></td><td class="num">19</td></tr>
+    <tr><td><code>computed()</code></td><td class="num">3,646</td><td><code>effect()</code></td><td class="num">684</td></tr>
+    <tr><td><code>OnPush</code></td><td class="num">883 / 1,228</td><td><code>loadComponent</code></td><td class="num">579</td></tr>
+    <tr><td><code>linkedSignal</code></td><td class="num">61</td><td><code>rxResource</code></td><td class="num">14</td></tr>
+    <tr><td><code>toSignal</code></td><td class="num">162</td><td><code>model()</code></td><td class="num">49</td></tr>
+  </table>
+  <div class="note">الأرقام تقريبية (بحث نصي في الكود من غير ملفات الـ spec). <code>@defer</code> مش مستخدم خالص، وده ممكن يبقى تحسين للشاشات التقيلة.</div>
+</section>
+
+<section id="smells">
+  <h2>نقاط الضعف والتحسين <span class="en">Code smells &amp; improvements</span></h2>
+  <p class="lead">"إيه اللي كنت هتحسّنه في المشروع؟" من أشهر أسئلة الإنترفيو. دي إجابات بدليل من الكود.</p>
+  <table>
+    <tr><th>المشكلة</th><th>الدليل</th><th>التحسين</th></tr>
+    <tr><td><b>God components</b></td><td>56 ملف أكبر من 1,000 سطر. أكبرهم <code>request-details.ts</code> (5,550 سطر)</td><td>تقسيم لـ components أصغر، ونقل الـ logic لـ services أو facades</td></tr>
+    <tr><td><b>استخدام <code>any</code></b></td><td>حوالي 1,275 سطر، منهم في APIs أساسية (<code>ResponseBody&lt;any&gt;</code>)</td><td>generics و<code>unknown</code>، ونفعّل <code>no-explicit-any</code> بالتدريج</td></tr>
+    <tr><td><b>God service</b></td><td><code>GlobalService</code> بـ 531 سطر و6 مسؤوليات</td><td>تقسيم حسب المسؤولية</td></tr>
+    <tr><td><b>Nested subscribe</b></td><td>حوالي 27 مكان: <code>afterClosed().subscribe(() =&gt; http.delete().subscribe())</code></td><td><code>afterClosed().pipe(filter(Boolean), switchMap(...))</code></td></tr>
+    <tr><td><b>Guard بيرجّع true بعد redirect</b></td><td><code>authGuard</code> في <code>auth.guard.ts</code></td><td><code>return router.createUrlTree(['/auth/login'])</code></td></tr>
+    <tr><td><b>تكرار</b></td><td>نوعين <code>AuthService</code>، ومجموعتين interceptors، وكود <code>enumSignalMap</code> متنسخ في أكتر من شاشة</td><td>توحيد، أو helper مشترك</td></tr>
+    <tr><td><b>Double-submit اتصلح شاشة شاشة</b></td><td>حوالي 50 commit لنفس الحل (#97083، #96630)</td><td>directive أو <code>exhaustMap</code> مركزي، أو base للفورمز</td></tr>
+    <tr><td><b>اختبارات قليلة</b></td><td>73 spec من 2,337 ملف، و<code>ppo-family-settings</code> عنده 0 spec. والـ schematics فيها <code>skipTests: true</code></td><td>نبدأ بالـ shared logic: interceptors وguards وutils</td></tr>
+    <tr><td><b>Errors بتتبلع</b></td><td><code>catchError(() =&gt; of(null))</code> في الـ data source</td><td>حالة error واضحة في الـ UI</td></tr>
+    <tr><td><b>Storage</b></td><td>base64 مش تشفير</td><td>منحطش بيانات حساسة في الـ storage أصلاً</td></tr>
+    <tr><td><b>APIs قديمة</b></td><td><code>APP_INITIALIZER</code>، و<code>zone.js</code> في الـ polyfills</td><td><code>provideAppInitializer</code>، ونشيل zone.js</td></tr>
+    <tr><td><b>Mock data في الـ production lib</b></td><td><code>prosecutions-duties-mockup.data.ts</code> (1,986 سطر)</td><td>ننقله لفولدر testing</td></tr>
+  </table>
+  <div class="note good"><b>وكمان قول الحاجات الكويسة:</b> signals في كل حتة، وOnPush وzoneless، وfunctional guards وinterceptors، و<code>HttpContextToken</code>، وdedupe interceptor، وDI ports بين التطبيقات. الـ interviewer عايز يشوف إنك بتوازن، مش بتنتقد وبس.</div>
+</section>

@@ -1,0 +1,239 @@
+<section id="start">
+  <h2>ازاي تستخدم الدليل ده <span class="en">How to use this guide</span></h2>
+  <p class="lead">الدليل ده مبني على كود مشروع <code>ppo-family-frontend</code> الحقيقي. كل pattern أو سؤال مربوط بملف موجود فعلاً، فتقدر تفتحه وتقرا الكود بنفسك.</p>
+  <div class="grid g3">
+    <div class="card"><b>1. افهم الصورة الكبيرة</b><br>اقرا الأقسام من 2 لـ 8 بالترتيب، وافتح الملفات المذكورة في VS Code.</div>
+    <div class="card"><b>2. اربط بالـ Patterns</b><br>كل pattern فيه: هو إيه، وفين في المشروع، وإيه عيوبه.</div>
+    <div class="card"><b>3. ذاكر الأسئلة</b><br>جاوب بصوت عالي بالإنجليزي قبل ما تفتح الإجابة، وعلّم ✓ على اللي خلصته. تقدّمك بيتحفظ في المتصفح.</div>
+  </div>
+  <div class="note warn">الدليل ده فيه أجزاء من كود الشركة. خليه على جهازك، ومترفعهوش على أي موقع أو خدمة خارجية.</div>
+</section>
+
+<section id="overview">
+  <h2>نظرة عامة <span class="en">Overview</span></h2>
+  <p class="lead">المشروع واجهة لنظام النيابات (الأسرة): إعدادات، وبوابة للموظفين، وخدمات الأسرة. كله في <b>Monorepo</b> واحد بـ Angular 19.</p>
+  <div class="grid g4">
+    <div class="stat"><b>4</b><span>مشاريع في angular.json</span></div>
+    <div class="stat"><b>~2,337</b><span>ملف TypeScript</span></div>
+    <div class="stat"><b>~1,228</b><span>Component</span></div>
+    <div class="stat"><b>73</b><span>ملف spec (اختبارات)</span></div>
+  </div>
+  <h3>التقنيات <span class="en">Tech stack</span></h3>
+  <div class="chips">
+    <span class="chip">Angular 19</span><span class="chip">Standalone Components</span><span class="chip">Signals</span>
+    <span class="chip">Zoneless</span><span class="chip">RxJS 7.8</span><span class="chip">Angular Material 19</span>
+    <span class="chip">Tailwind 3.4</span><span class="chip">ngx-translate 16</span><span class="chip">TypeScript 5.5 (strict)</span>
+    <span class="chip">Karma + Jasmine</span><span class="chip">ESLint + Prettier + Husky</span><span class="chip">TipTap</span>
+  </div>
+  <table>
+    <tr><th>المشروع</th><th>دوره</th><th>Port</th></tr>
+    <tr><td class="ltr"><code>ppo-family-settings</code></td><td>شاشات الإعدادات: الرسوم، الصلاحيات، المسلسلات، المستخدمين…</td><td class="num">4200</td></tr>
+    <tr><td class="ltr"><code>ppo-customer-portal</code></td><td>البوابة: القضايا، المطالبات، الاستخراجات، الجلسات، الصادر والوارد…</td><td class="num">4600</td></tr>
+    <tr><td class="ltr"><code>ppo-family-services</code></td><td>تطبيق خدمات الأسرة، ومعاه جزء <code>integration</code> بيتركّب جوه التطبيقين التانيين</td><td class="num">4700</td></tr>
+    <tr><td class="ltr"><code>shared</code></td><td>مكتبة مشتركة: services وinterceptors وguards وcomponents وutils…</td><td class="num">—</td></tr>
+  </table>
+</section>
+
+<section id="architecture">
+  <h2>الـ Architecture <span class="en">High-level architecture</span></h2>
+  <p class="lead">3 تطبيقات بيعتمدوا على مكتبة <code>shared</code> واحدة، وكلهم بيكلموا الباك إند عن طريق طبقة HTTP موحّدة.</p>
+  <div class="diagram">
+    <div class="tier g3 grid">
+      <div class="box app"><b>ppo-family-settings</b><small>شاشات الإعدادات</small></div>
+      <div class="box app"><b>ppo-customer-portal</b><small>بوابة الموظفين</small></div>
+      <div class="box app"><b>ppo-family-services</b><small>خدمات الأسرة + integration</small></div>
+    </div>
+    <div class="arrow">↓ imports عن طريق path aliases ( <code>@shared/*</code> ) ↓</div>
+    <div class="tier grid g4">
+      <div class="box lib"><b>services</b><small>GlobalService, APIs, Auth, Roles, Sidenav</small></div>
+      <div class="box lib"><b>interceptors</b><small>Token, Dedupe, Activity</small></div>
+      <div class="box lib"><b>guards</b><small>auth, role, report-popup</small></div>
+      <div class="box lib"><b>components</b><small>Dashboard shell, table, select-search…</small></div>
+      <div class="box lib"><b>directives / pipes</b><small>hasRole, blockInvalidInput, Hijri…</small></div>
+      <div class="box lib"><b>utils</b><small>CustomDataSource, locale, arabic-search</small></div>
+      <div class="box lib"><b>validators / adapters</b><small>dateRange, CustomDateAdapter</small></div>
+      <div class="box lib"><b>enums / interfaces</b><small>~150 enum، الـ models</small></div>
+    </div>
+    <div class="arrow">↓ HttpClient ← Interceptors chain ↓</div>
+    <div class="tier grid g3">
+      <div class="box be"><b>BASE_URL / USERMANAGEMENT_URL</b><small>Spring backend (revamp)</small></div>
+      <div class="box be"><b>SESSIONS / DOCUMENTS / GUARDIANSHIP</b><small>خدمات منفصلة</small></div>
+      <div class="box be"><b>FAMILY_SERVICES_URL</b><small>بـ token مختلف</small></div>
+    </div>
+  </div>
+
+  <h3>الـ Monorepo والـ Path Aliases</h3>
+  <p>التطبيقات <b>مش</b> بتستخدم <code>shared</code> كـ package متبنية. بتستورد الـ source مباشرة عن طريق <code>paths</code> في <code>tsconfig.json</code>:</p>
+  <span class="file">tsconfig.json</span>
+<pre><code>"@shared/*":               ["projects/shared/src/lib/*", "projects/shared/src/*"],
+"@ppo-customer-portal/*":  ["projects/ppo-customer-portal/src/*", "projects/ppo-customer-portal/src/app/*"],
+"@ppo-family-settings/*":  ["projects/ppo-family-settings/src/app/*", ...],
+"@ppo-family-services/*":  ["projects/ppo-family-services/src/app/*", ...]</code></pre>
+  <p>كل فولدر في <code>shared/src/lib</code> فيه <code>index.ts</code> (barrel)، فالاستيراد بيبقى بالشكل ده: <code>import { GlobalService } from '@shared/services'</code>.</p>
+  <div class="note"><b>ليه كده؟</b> أي تعديل في <code>shared</code> بيظهر فوراً من غير build للمكتبة. <b>العيب:</b> مفيش حدود واضحة. أي تطبيق يقدر يستورد أي ملف جوه shared، حتى لو مكانش جزء من الـ public API (<code>public-api.ts</code> بيصدّر 6 حاجات بس).</div>
+
+  <h3>طبقة <code>integration</code> في family-services</h3>
+  <p><code>@ppo-family-services/integration</code> هو "الجسر" اللي بيخلّي تطبيق خدمات الأسرة يتركّب جوه البوابة والإعدادات. بيصدّر interceptors (<code>familyServicesAuthInterceptor</code>، <code>revampTokenInterceptor</code>)، وguards، والـ abstract class <code>CaseDetailsViewer</code>.</p>
+</section>
+
+<section id="bootstrap">
+  <h2>تشغيل التطبيق والـ Providers <span class="en">Bootstrap &amp; providers</span></h2>
+  <p class="lead">مفيش <code>NgModule</code>. كل حاجة بتتعرّف في <code>app.config.ts</code> كـ providers.</p>
+  <span class="file">projects/ppo-customer-portal/src/app/app.config.ts</span>
+<pre><code>export const appConfig: ApplicationConfig = {
+  providers: [
+    provideRootConfig(),                              // makeEnvironmentProviders: Material defaults + TokenInterceptor
+    provideExperimentalZonelessChangeDetection(),     // من غير zone.js
+    provideRouter(routes),
+    { provide: CaseDetailsViewer, useClass: PortalCaseDetailsViewer },          // Dependency Inversion
+    { provide: RouteReuseStrategy, useClass: KeepAliveOnBackRouteReuseStrategy }, // Strategy
+    provideHttpClient(
+      withInterceptorsFromDi(),                       // class-based: TokenInterceptor
+      withInterceptors([httpActivityInterceptor, familyServicesAuthInterceptor,
+                        revampTokenInterceptor, inFlightGetDedupeInterceptor])),
+    { provide: DateAdapter, useClass: CustomDateAdapter },                      // Adapter
+    provideAppLocale(),                               // ar-SA + أرقام عربية + paginator عربي
+    importProvidersFrom(TranslateModule.forRoot({ defaultLanguage: 'ar', loader: ... })),
+  ],
+};</code></pre>
+  <div class="grid g2">
+    <div class="card"><b>Zoneless</b><br>Angular مش بيعمل change detection بعد كل event أو timer. التحديث بيحصل لما signal يتغيّر، أو event في الـ template، أو <code>markForCheck</code>. عشان كده في أماكن زي <code>showSnackbar</code> بتلاقي <code>detectChanges()</code> يدوي.</div>
+    <div class="card"><b>provideX() style</b><br><code>provideAppLocale()</code> و<code>provideRootConfig()</code> بيرجّعوا <code>makeEnvironmentProviders([...])</code>. ده الأسلوب الحديث بدل الـ Modules: بتجمّع providers مرتبطة ببعض في function واحدة.</div>
+  </div>
+  <div class="note warn"><b>ملاحظة:</b> <code>angular.json</code> لسه حاطط <code>zone.js</code> في الـ polyfills مع إن التطبيق zoneless. ده حجم زيادة ملوش لازمة، وينفع كسؤال إنترفيو.</div>
+</section>
+
+<section id="http">
+  <h2>رحلة الـ Request <span class="en">Request lifecycle</span></h2>
+  <p class="lead">خلينا نمشي مع "حفظ" في شاشة الصادر والوارد من الضغطة لحد الرسالة.</p>
+  <div class="flow">
+    <span class="step">Component.save()</span><span class="to">→</span>
+    <span class="step">GlobalService.httpPut(url, body, destroyRef)</span><span class="to">→</span>
+    <span class="step">TokenInterceptor</span><span class="to">→</span>
+    <span class="step">httpActivity</span><span class="to">→</span>
+    <span class="step">familyServicesAuth</span><span class="to">→</span>
+    <span class="step">revampToken</span><span class="to">→</span>
+    <span class="step">inFlightGetDedupe</span><span class="to">→</span>
+    <span class="step">Backend</span>
+  </div>
+  <p>الـ response بيرجع بالترتيب العكسي. لو في error، <code>TokenInterceptor</code> بيحوّله لـ snackbar بالعربي.</p>
+
+  <h3>1) عنوان الـ API: الـ <code>APIs()</code> registry</h3>
+  <span class="file">projects/shared/src/lib/services/_apis.service.ts (1,360 سطر)</span>
+<pre><code>const APIs = (params?: Record&lt;string, any&gt;) =&gt; {
+  const BASE_URL = environment.BASE_URL;
+  return {
+    mailRecordUpdate: `${BASE_URL}/.../mail-record/${params?.id}`,
+    // ... ~880 عنوان
+  };
+};
+// الاستخدام
+APIs({ id }).mailRecordUpdate</code></pre>
+
+  <h3>2) الـ Facade: <code>GlobalService</code></h3>
+  <span class="file">projects/shared/src/lib/services/global.service.ts</span>
+<pre><code>httpGet&lt;T&gt;(url: string, destroyRef: DestroyRef, options?) {
+  return this.#http.get&lt;T&gt;(url, options).pipe(takeUntilDestroyed(destroyRef));
+}</code></pre>
+  <p>كل request مربوط بعمر الـ component. لو المستخدم قفل الشاشة، الـ request بيتلغي تلقائياً، فمفيش memory leak.</p>
+
+  <h3>3) سلسلة الـ Interceptors</h3>
+  <table>
+    <tr><th>Interceptor</th><th>بيعمل إيه</th></tr>
+    <tr><td class="ltr"><code>TokenInterceptor</code></td><td>بيضيف <code>Authorization</code> و<code>X-PPO-SCREEN-CODE</code>. لو جه 401 بيعمل refresh للتوكن <b>مرة واحدة</b> وكل الـ requests التانية تستنى (BehaviorSubject). وبيحوّل الأخطاء لرسائل حسب <code>ERROR_HANDLING</code>.</td></tr>
+    <tr><td class="ltr"><code>httpActivityInterceptor</code></td><td>عدّاد signal للـ requests الشغالة (<code>busy</code>)، عشان نفرّق بين "لسه بيحمّل" و"القائمة فاضية فعلاً".</td></tr>
+    <tr><td class="ltr"><code>familyServicesAuthInterceptor</code></td><td>شغال على عناوين خدمات الأسرة بس، وبيستخدم token تاني.</td></tr>
+    <tr><td class="ltr"><code>revampTokenInterceptor</code></td><td>بيبعت token الـ revamp لعناوين family-services (match بالـ host).</td></tr>
+    <tr><td class="ltr"><code>inFlightGetDedupeInterceptor</code></td><td>لو نفس الـ GET اتبعت مرتين في نفس الوقت، بيبعته مرة واحدة ويوزّع النتيجة على الاتنين (<code>share()</code> + <code>structuredClone</code>). <b>ده مش cache</b>: أول ما الرد يوصل، الـ entry بيتمسح.</td></tr>
+  </table>
+
+  <h3>4) إعدادات لكل request: <code>HttpContextToken</code></h3>
+  <span class="file">projects/shared/src/lib/interceptors/error-handling.context.ts</span>
+<pre><code>export enum ErrorHandlingMode { AUTO = 'auto', BACKEND_MESSAGE = 'backend-message', SILENT = 'silent' }
+export const ERROR_HANDLING = new HttpContextToken&lt;ErrorHandlingMode&gt;(() =&gt; ErrorHandlingMode.AUTO);
+
+// في الـ component:
+this.#http.get(url, { context: withErrorHandling(ErrorHandlingMode.SILENT) });</code></pre>
+  <p>بدل ما تحط header وهمي أو flag في الـ URL، بتبعت metadata للـ interceptor بشكل type-safe. ونفس الفكرة متطبقة في <code>SCREEN_CODE</code> عشان تغيّر الـ screen code لـ request واحد.</p>
+</section>
+
+<section id="routing">
+  <h2>الـ Routing والصلاحيات <span class="en">Routing &amp; RBAC</span></h2>
+  <span class="file">projects/ppo-family-settings/src/app/app.routes.ts</span>
+<pre><code>{ path: '', loadComponent: () =&gt; import('@shared/...').then(m =&gt; m.DashboardComponent),
+  canActivate: [authGuard],
+  data: { menuItems: FAMILY_SETTINGS_MENU_ITEMS, showNotifications: true },
+  children: [
+    { path: RoutePaths.Fees,
+      loadChildren: () =&gt; import('.../fees/fees.routes').then(m =&gt; m.FEES_ROUTES),
+      canMatch: [roleGuard],
+      data: { permissions: [MainPermission.FEESETTINGS] } },
+  ]}</code></pre>
+  <div class="grid g2">
+    <div class="card"><b>Shell واحد لكل التطبيقات</b><br>الـ <code>DashboardComponent</code> موجود في shared، وكل تطبيق بيبعتله القائمة بتاعته عن طريق <code>route.data.menuItems</code>. ده <b>configuration بالـ data</b> بدل ما تكرر الـ layout في كل تطبيق.</div>
+    <div class="card"><b>CanMatch بدل CanActivate</b><br><code>roleGuard</code> معمول <code>CanMatchFn</code>: لو المستخدم ملوش صلاحية، الـ route مش بيتطابق أصلاً، <b>وملف الـ JS بتاع الشاشة مش بيتحمّل</b>.</div>
+  </div>
+  <h3>الصلاحيات: 3 طبقات</h3>
+  <ol>
+    <li><b>Route:</b> <code>roleGuard</code> بيقرا <code>data.permissions</code>.</li>
+    <li><b>Template:</b> الـ structural directive <code>*hasRole="'FEES_EXTRACTIONS_ADD'"</code> بيخفي الأزرار.</li>
+    <li><b>Code:</b> <code>RolesService.hasPermission()</code>. بيعتمد كله على signals، وبيحوّل الصلاحيات لـ Sets عشان البحث يبقى O(1).</li>
+  </ol>
+  <p>الصلاحية شكلها <code>MAIN_SUB_ACTION</code>، وبتتبني بـ <code>buildPermission(main, sub, action)</code>.</p>
+  <div class="note bad"><b>مهم في الإنترفيو:</b> صلاحيات الفرونت إند <b>UX بس، مش أمان</b>. الحماية الحقيقية لازم تبقى في الباك إند، لأن أي حد يقدر يبعت request مباشرة.</div>
+</section>
+
+<section id="shell">
+  <h2>الـ UI Shell والجداول <span class="en">Side panel &amp; data tables</span></h2>
+  <h3>الـ Sidenav: إنشاء Component ديناميكي</h3>
+  <p>معظم الفورمز (إضافة/تعديل/استعراض) بتفتح في panel جانبي. الـ component بيتعمل وقت التشغيل:</p>
+  <span class="file">projects/shared/src/lib/components/dashboard/dashboard.component.ts</span>
+<pre><code>// جوه effect() بيراقب isCleared()
+this.#componentRef = this.viewContainer()?.createComponent(this.component()!, { injector });
+this.#componentRef?.setInput('data', this.#sidenavWrapperService.data());</code></pre>
+<pre><code>// من أي شاشة:
+this.#globalService.showSidenav(OutgoingIncomingViewComponent, record);
+// من جوه الـ View، تفتح التعديل في نفس الـ panel (مع back stack):
+this.#globalService.setComponent(OutgoingIncomingFormComponent, this.data());</code></pre>
+  <p>عشان كده كل فورم جانبي فيه <code>data = input&lt;...&gt;()</code>. ده العقد (contract) اللي بين الـ shell والفورم. وفي <code>#backStack</code> بيخلّي زرار الرجوع يرجّعك للشاشة اللي قبلها جوه الـ panel.</p>
+
+  <h3>الجداول: <code>CustomDataSource</code></h3>
+  <span class="file">projects/shared/src/lib/utils/custom-data-source.util.ts</span>
+<pre><code>connect() {
+  merge(this.paginator.page, this.#$reloadData).pipe(
+    startWith({}),
+    tap(() =&gt; this.isLoadingResults.set(true)),
+    switchMap(() =&gt; (this.isHttpPost() ? this.#postData() : this.#getData())),
+    takeUntilDestroyed(this.destroyRef),
+  ).subscribe(data =&gt; this.filteredDataList.set(this.adaptPage(data)));
+}
+protected adaptPage(data) { return data; }   // hook ← Template Method</code></pre>
+  <ul>
+    <li><code>switchMap</code>: لو غيّرت الصفحة قبل ما الأولى ترجع، الـ request القديم بيتلغي.</li>
+    <li>الحالة كلها signals: <code>pageIndex</code>، <code>isLoadingResults</code>، <code>hasData</code>.</li>
+    <li><code>persist()</code> بيحفظ البحث والصفحة في <code>TableStateStore</code>، فلما ترجع للشاشة تلاقي نفس النتائج.</li>
+  </ul>
+</section>
+
+<section id="state">
+  <h2>الـ State: Signals و RxJS <span class="en">State management</span></h2>
+  <p class="lead">المشروع مش بيستخدم NgRx. القاعدة اللي ماشي عليها: <b>Signals للحالة (state)، وRxJS للأحداث والـ streams</b>.</p>
+  <table>
+    <tr><th>Signals</th><th>RxJS</th></tr>
+    <tr><td><code>AuthService.isLoggedIn</code>، <code>RolesService.userPermissions</code>، <code>SidenavWrapperService.#isOpen</code>، بيانات الـ dropdowns، <code>isSaving</code></td>
+        <td>HTTP، أحداث الـ Router، <code>Subject</code> للإغلاق والتحديث، الـ token refresh (<code>BehaviorSubject</code>)، <code>switchMap</code> و<code>exhaustMap</code></td></tr>
+  </table>
+  <h3>الـ Stores البسيطة</h3>
+  <ul>
+    <li><b><code>TableStateStore</code></b>: <code>Map</code> في الذاكرة لحالة الجداول.</li>
+    <li><b><code>StorageService</code></b>: localStorage/sessionStorage بـ typed keys. القيم بتتحوّل base64، وده <b>تمويه مش تشفير</b>.</li>
+    <li><b><code>KeepAliveOnBackRouteReuseStrategy</code></b>: بيحتفظ بالصفحة نفسها في الذاكرة لما ترجع بزرار Back في المتصفح.</li>
+  </ul>
+  <h3>اللغة والاتجاه <span class="en">i18n &amp; RTL</span></h3>
+  <ul>
+    <li><code>ngx-translate</code> بملف <code>ar.json</code> لكل تطبيق، واللغة الافتراضية <code>ar</code>.</li>
+    <li>الاتجاه ثابت: <code>&lt;html lang="ar" dir="rtl"&gt;</code>.</li>
+    <li><code>provideAppLocale()</code>: بيسجّل <code>ar-SA</code>، وpaginator عربي، و<code>DomDigitTransformService</code> اللي بيحوّل الأرقام للأرقام العربية الهندية.</li>
+    <li>رسايل الأخطاء: كود الباك إند <code>E1001</code> ← <code>ErrorCodes</code> ← <code>errors.DUPLICATE_KEY_VIOLATION</code> ← "بيان مسجل من قبل".</li>
+  </ul>
+</section>

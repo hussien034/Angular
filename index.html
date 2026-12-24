@@ -1,0 +1,1092 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PPO Frontend — Architecture, Patterns &amp; Interview Guide</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --surface: #ffffff; --surface-2: #f0f2f5; --text: #1d2330; --muted: #5d6677;
+    --border: #e2e6ec; --accent: #2f5bd3; --accent-soft: #e8eefc; --good: #1f8a5b; --good-soft: #e5f4ec;
+    --warn: #b4630c; --warn-soft: #fcf0e1; --bad: #b9333a; --bad-soft: #fbe9ea;
+    --code-bg: #0f1522; --code-text: #e3e8f2; --radius: 10px;
+    --font: "Segoe UI", Tahoma, "Noto Sans Arabic", Arial, sans-serif;
+    --mono: "Cascadia Code", Consolas, "Courier New", monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #11151c; --surface: #181e27; --surface-2: #1f2632; --text: #e4e8ef; --muted: #9aa4b5;
+      --border: #2a3342; --accent: #7aa2ff; --accent-soft: #1e2a45; --good: #5cc79a; --good-soft: #17302a;
+      --warn: #f0a85a; --warn-soft: #34281a; --bad: #f07a80; --bad-soft: #3a1f23; --code-bg: #0b0f16;
+    }
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; scroll-padding-top: 16px; }
+  body { margin: 0; font-family: var(--font); background: var(--bg); color: var(--text); line-height: 1.75; font-size: 15.5px; }
+  a { color: var(--accent); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+
+  .layout { display: grid; grid-template-columns: 270px 1fr; min-height: 100vh; }
+  nav.side { position: sticky; top: 0; height: 100vh; overflow-y: auto; background: var(--surface); border-inline-start: 1px solid var(--border); padding: 20px 14px; }
+  nav.side h1 { font-size: 16px; margin: 0 0 4px; }
+  nav.side .sub { font-size: 12.5px; color: var(--muted); margin-bottom: 14px; }
+  nav.side ol { list-style: none; padding: 0; margin: 0; counter-reset: s; }
+  nav.side li a { display: flex; gap: 8px; padding: 6px 10px; border-radius: 7px; color: var(--text); font-size: 14px; }
+  nav.side li a::before { counter-increment: s; content: counter(s); color: var(--muted); min-width: 18px; font-variant-numeric: tabular-nums; }
+  nav.side li a:hover, nav.side li a.active { background: var(--accent-soft); color: var(--accent); text-decoration: none; }
+  .progress { margin-top: 18px; padding: 12px; background: var(--surface-2); border-radius: var(--radius); font-size: 13px; }
+  .bar { height: 7px; background: var(--border); border-radius: 9px; overflow: hidden; margin-top: 6px; }
+  .bar > span { display: block; height: 100%; width: 0; background: var(--good); transition: width .3s; }
+
+  main { padding: 32px 44px 80px; max-width: 1080px; }
+  section { margin-bottom: 56px; }
+  h2 { font-size: 25px; margin: 0 0 6px; }
+  h2 .en { font-size: 15px; color: var(--muted); font-weight: 500; margin-inline-start: 8px; }
+  h3 { font-size: 18.5px; margin: 28px 0 8px; }
+  .lead { color: var(--muted); margin: 0 0 18px; }
+  p { margin: 0 0 12px; }
+
+  .en-block, code, pre, .ltr { direction: ltr; text-align: left; unicode-bidi: isolate; }
+  code { font-family: var(--mono); font-size: 13.5px; background: var(--surface-2); padding: 1px 6px; border-radius: 5px; }
+  pre { font-family: var(--mono); background: var(--code-bg); color: var(--code-text); padding: 14px 16px; border-radius: var(--radius); overflow-x: auto; font-size: 13px; line-height: 1.6; margin: 10px 0 14px; }
+  pre code { background: none; padding: 0; color: inherit; }
+  .file { display: inline-block; direction: ltr; font-family: var(--mono); font-size: 12.5px; color: var(--muted); background: var(--surface-2); padding: 2px 8px; border-radius: 6px; margin: 2px 0 6px; word-break: break-all; }
+
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 18px 20px; margin-bottom: 14px; }
+  .grid { display: grid; gap: 12px; }
+  .g2 { grid-template-columns: repeat(2, 1fr); } .g3 { grid-template-columns: repeat(3, 1fr); } .g4 { grid-template-columns: repeat(4, 1fr); }
+  .stat { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px; }
+  .stat b { display: block; font-size: 24px; font-variant-numeric: tabular-nums; }
+  .stat span { font-size: 13px; color: var(--muted); }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 12px; }
+  .chip { direction: ltr; font-size: 12.5px; padding: 3px 10px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); }
+
+  .note { border-inline-start: 4px solid var(--accent); background: var(--accent-soft); padding: 10px 14px; border-radius: 8px; margin: 12px 0; font-size: 14.5px; }
+  .note.good { border-color: var(--good); background: var(--good-soft); }
+  .note.warn { border-color: var(--warn); background: var(--warn-soft); }
+  .note.bad { border-color: var(--bad); background: var(--bad-soft); }
+  .tag { display: inline-block; font-size: 11.5px; font-weight: 600; padding: 1px 8px; border-radius: 999px; margin-inline-end: 6px; vertical-align: middle; direction: ltr; }
+  .tag.jr { background: var(--good-soft); color: var(--good); }
+  .tag.mid { background: var(--accent-soft); color: var(--accent); }
+  .tag.sr { background: var(--warn-soft); color: var(--warn); }
+  .tag.bad { background: var(--bad-soft); color: var(--bad); }
+
+  table { width: 100%; border-collapse: collapse; font-size: 14px; margin: 8px 0 14px; background: var(--surface); border-radius: var(--radius); overflow: hidden; }
+  th, td { padding: 8px 12px; border-bottom: 1px solid var(--border); text-align: start; vertical-align: top; }
+  th { background: var(--surface-2); font-weight: 600; }
+  td.num { font-variant-numeric: tabular-nums; direction: ltr; text-align: left; }
+
+  /* architecture diagram */
+  .diagram { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 18px; }
+  .tier { display: grid; gap: 10px; margin-bottom: 10px; }
+  .box { border: 1.5px solid var(--border); border-radius: 9px; padding: 10px 12px; background: var(--surface-2); font-size: 13.5px; }
+  .box b { display: block; direction: ltr; text-align: center; font-size: 14px; }
+  .box small { display: block; color: var(--muted); text-align: center; }
+  .box.app { border-color: var(--accent); background: var(--accent-soft); }
+  .box.lib { border-color: var(--good); background: var(--good-soft); }
+  .box.be { border-color: var(--warn); background: var(--warn-soft); }
+  .arrow { text-align: center; color: var(--muted); font-size: 13px; margin: 4px 0 10px; }
+  .flow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; direction: ltr; margin: 10px 0; }
+  .flow .step { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px; font-size: 13px; font-family: var(--mono); }
+  .flow .to { color: var(--muted); }
+
+  /* Q&A */
+  .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 10px 0 16px; position: sticky; top: 0; background: var(--bg); padding: 8px 0; z-index: 2; }
+  .toolbar input { flex: 1; min-width: 220px; padding: 9px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); font: inherit; }
+  .toolbar button { padding: 8px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); cursor: pointer; font: inherit; font-size: 13.5px; }
+  .toolbar button.on { background: var(--accent); color: #fff; border-color: var(--accent); }
+  details.qa { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); margin-bottom: 8px; }
+  details.qa > summary { cursor: pointer; padding: 12px 16px; list-style: none; display: flex; gap: 8px; align-items: baseline; }
+  details.qa > summary::-webkit-details-marker { display: none; }
+  details.qa > summary .q { direction: ltr; text-align: left; flex: 1; font-weight: 600; }
+  details.qa > summary .done { margin-inline-start: auto; }
+  details.qa[open] > summary { border-bottom: 1px solid var(--border); }
+  details.qa .body { padding: 12px 18px 14px; }
+  details.qa .ans { direction: ltr; text-align: left; }
+  details.qa .ans ul { padding-left: 20px; margin: 6px 0; }
+  details.qa .ar { margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--border); font-size: 14.5px; }
+  details.qa.hidden { display: none; }
+  .scn h4 { margin: 14px 0 4px; font-size: 14.5px; color: var(--accent); }
+  .scn .ans ol { padding-left: 20px; margin: 6px 0; }
+  label.mark { font-size: 12.5px; color: var(--muted); display: inline-flex; gap: 4px; align-items: center; cursor: pointer; white-space: nowrap; }
+
+  .pattern-head { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+  .pattern-head h3 { margin: 0; }
+  .pattern-head .en { direction: ltr; color: var(--muted); font-size: 13.5px; }
+
+  @media (max-width: 900px) {
+    .layout { grid-template-columns: 1fr; }
+    nav.side { position: static; height: auto; }
+    main { padding: 20px 16px 60px; }
+    .g2, .g3, .g4 { grid-template-columns: 1fr; }
+  }
+  @media print { nav.side, .toolbar { display: none; } .layout { display: block; } details.qa { break-inside: avoid; } }
+</style>
+</head>
+<body>
+<div class="layout">
+<nav class="side" aria-label="Sections">
+  <h1>دليل مشروع PPO Frontend</h1>
+  <div class="sub">Architecture · Design Patterns · Interview</div>
+  <ol>
+    <li><a href="#start">ازاي تستخدم الدليل</a></li>
+    <li><a href="#overview">نظرة عامة</a></li>
+    <li><a href="#architecture">الـ Architecture</a></li>
+    <li><a href="#bootstrap">تشغيل التطبيق والـ Providers</a></li>
+    <li><a href="#http">رحلة الـ Request</a></li>
+    <li><a href="#routing">الـ Routing والصلاحيات</a></li>
+    <li><a href="#shell">الـ UI Shell والجداول</a></li>
+    <li><a href="#state">الـ State: Signals و RxJS</a></li>
+    <li><a href="#patterns">الـ Design Patterns</a></li>
+    <li><a href="#modern">Angular الحديث بالأرقام</a></li>
+    <li><a href="#smells">نقاط الضعف والتحسين</a></li>
+    <li><a href="#qa">أسئلة الإنترفيو</a></li>
+    <li><a href="#scenarios">Technical Scenarios</a></li>
+    <li><a href="#path">خطة التعلّم</a></li>
+  </ol>
+  <div class="progress">
+    <div>تقدّمك في المذاكرة: <b id="progressText">0 / 0</b></div>
+    <div class="bar"><span id="progressBar"></span></div>
+  </div>
+</nav>
+<main>
+<section id="start">
+  <h2>ازاي تستخدم الدليل ده <span class="en">How to use this guide</span></h2>
+  <p class="lead">الدليل ده مبني على كود مشروع <code>ppo-family-frontend</code> الحقيقي. كل pattern أو سؤال مربوط بملف موجود فعلاً، فتقدر تفتحه وتقرا الكود بنفسك.</p>
+  <div class="grid g3">
+    <div class="card"><b>1. افهم الصورة الكبيرة</b><br>اقرا الأقسام من 2 لـ 8 بالترتيب، وافتح الملفات المذكورة في VS Code.</div>
+    <div class="card"><b>2. اربط بالـ Patterns</b><br>كل pattern فيه: هو إيه، وفين في المشروع، وإيه عيوبه.</div>
+    <div class="card"><b>3. ذاكر الأسئلة</b><br>جاوب بصوت عالي بالإنجليزي قبل ما تفتح الإجابة، وعلّم ✓ على اللي خلصته. تقدّمك بيتحفظ في المتصفح.</div>
+  </div>
+  <div class="note warn">الدليل ده فيه أجزاء من كود الشركة. خليه على جهازك، ومترفعهوش على أي موقع أو خدمة خارجية.</div>
+</section>
+
+<section id="overview">
+  <h2>نظرة عامة <span class="en">Overview</span></h2>
+  <p class="lead">المشروع واجهة لنظام النيابات (الأسرة): إعدادات، وبوابة للموظفين، وخدمات الأسرة. كله في <b>Monorepo</b> واحد بـ Angular 19.</p>
+  <div class="grid g4">
+    <div class="stat"><b>4</b><span>مشاريع في angular.json</span></div>
+    <div class="stat"><b>~2,337</b><span>ملف TypeScript</span></div>
+    <div class="stat"><b>~1,228</b><span>Component</span></div>
+    <div class="stat"><b>73</b><span>ملف spec (اختبارات)</span></div>
+  </div>
+  <h3>التقنيات <span class="en">Tech stack</span></h3>
+  <div class="chips">
+    <span class="chip">Angular 19</span><span class="chip">Standalone Components</span><span class="chip">Signals</span>
+    <span class="chip">Zoneless</span><span class="chip">RxJS 7.8</span><span class="chip">Angular Material 19</span>
+    <span class="chip">Tailwind 3.4</span><span class="chip">ngx-translate 16</span><span class="chip">TypeScript 5.5 (strict)</span>
+    <span class="chip">Karma + Jasmine</span><span class="chip">ESLint + Prettier + Husky</span><span class="chip">TipTap</span>
+  </div>
+  <table>
+    <tr><th>المشروع</th><th>دوره</th><th>Port</th></tr>
+    <tr><td class="ltr"><code>ppo-family-settings</code></td><td>شاشات الإعدادات: الرسوم، الصلاحيات، المسلسلات، المستخدمين…</td><td class="num">4200</td></tr>
+    <tr><td class="ltr"><code>ppo-customer-portal</code></td><td>البوابة: القضايا، المطالبات، الاستخراجات، الجلسات، الصادر والوارد…</td><td class="num">4600</td></tr>
+    <tr><td class="ltr"><code>ppo-family-services</code></td><td>تطبيق خدمات الأسرة، ومعاه جزء <code>integration</code> بيتركّب جوه التطبيقين التانيين</td><td class="num">4700</td></tr>
+    <tr><td class="ltr"><code>shared</code></td><td>مكتبة مشتركة: services وinterceptors وguards وcomponents وutils…</td><td class="num">—</td></tr>
+  </table>
+</section>
+
+<section id="architecture">
+  <h2>الـ Architecture <span class="en">High-level architecture</span></h2>
+  <p class="lead">3 تطبيقات بيعتمدوا على مكتبة <code>shared</code> واحدة، وكلهم بيكلموا الباك إند عن طريق طبقة HTTP موحّدة.</p>
+  <div class="diagram">
+    <div class="tier g3 grid">
+      <div class="box app"><b>ppo-family-settings</b><small>شاشات الإعدادات</small></div>
+      <div class="box app"><b>ppo-customer-portal</b><small>بوابة الموظفين</small></div>
+      <div class="box app"><b>ppo-family-services</b><small>خدمات الأسرة + integration</small></div>
+    </div>
+    <div class="arrow">↓ imports عن طريق path aliases ( <code>@shared/*</code> ) ↓</div>
+    <div class="tier grid g4">
+      <div class="box lib"><b>services</b><small>GlobalService, APIs, Auth, Roles, Sidenav</small></div>
+      <div class="box lib"><b>interceptors</b><small>Token, Dedupe, Activity</small></div>
+      <div class="box lib"><b>guards</b><small>auth, role, report-popup</small></div>
+      <div class="box lib"><b>components</b><small>Dashboard shell, table, select-search…</small></div>
+      <div class="box lib"><b>directives / pipes</b><small>hasRole, blockInvalidInput, Hijri…</small></div>
+      <div class="box lib"><b>utils</b><small>CustomDataSource, locale, arabic-search</small></div>
+      <div class="box lib"><b>validators / adapters</b><small>dateRange, CustomDateAdapter</small></div>
+      <div class="box lib"><b>enums / interfaces</b><small>~150 enum، الـ models</small></div>
+    </div>
+    <div class="arrow">↓ HttpClient ← Interceptors chain ↓</div>
+    <div class="tier grid g3">
+      <div class="box be"><b>BASE_URL / USERMANAGEMENT_URL</b><small>Spring backend (revamp)</small></div>
+      <div class="box be"><b>SESSIONS / DOCUMENTS / GUARDIANSHIP</b><small>خدمات منفصلة</small></div>
+      <div class="box be"><b>FAMILY_SERVICES_URL</b><small>بـ token مختلف</small></div>
+    </div>
+  </div>
+
+  <h3>الـ Monorepo والـ Path Aliases</h3>
+  <p>التطبيقات <b>مش</b> بتستخدم <code>shared</code> كـ package متبنية. بتستورد الـ source مباشرة عن طريق <code>paths</code> في <code>tsconfig.json</code>:</p>
+  <span class="file">tsconfig.json</span>
+<pre><code>"@shared/*":               ["projects/shared/src/lib/*", "projects/shared/src/*"],
+"@ppo-customer-portal/*":  ["projects/ppo-customer-portal/src/*", "projects/ppo-customer-portal/src/app/*"],
+"@ppo-family-settings/*":  ["projects/ppo-family-settings/src/app/*", ...],
+"@ppo-family-services/*":  ["projects/ppo-family-services/src/app/*", ...]</code></pre>
+  <p>كل فولدر في <code>shared/src/lib</code> فيه <code>index.ts</code> (barrel)، فالاستيراد بيبقى بالشكل ده: <code>import { GlobalService } from '@shared/services'</code>.</p>
+  <div class="note"><b>ليه كده؟</b> أي تعديل في <code>shared</code> بيظهر فوراً من غير build للمكتبة. <b>العيب:</b> مفيش حدود واضحة. أي تطبيق يقدر يستورد أي ملف جوه shared، حتى لو مكانش جزء من الـ public API (<code>public-api.ts</code> بيصدّر 6 حاجات بس).</div>
+
+  <h3>طبقة <code>integration</code> في family-services</h3>
+  <p><code>@ppo-family-services/integration</code> هو "الجسر" اللي بيخلّي تطبيق خدمات الأسرة يتركّب جوه البوابة والإعدادات. بيصدّر interceptors (<code>familyServicesAuthInterceptor</code>، <code>revampTokenInterceptor</code>)، وguards، والـ abstract class <code>CaseDetailsViewer</code>.</p>
+</section>
+
+<section id="bootstrap">
+  <h2>تشغيل التطبيق والـ Providers <span class="en">Bootstrap &amp; providers</span></h2>
+  <p class="lead">مفيش <code>NgModule</code>. كل حاجة بتتعرّف في <code>app.config.ts</code> كـ providers.</p>
+  <span class="file">projects/ppo-customer-portal/src/app/app.config.ts</span>
+<pre><code>export const appConfig: ApplicationConfig = {
+  providers: [
+    provideRootConfig(),                              // makeEnvironmentProviders: Material defaults + TokenInterceptor
+    provideExperimentalZonelessChangeDetection(),     // من غير zone.js
+    provideRouter(routes),
+    { provide: CaseDetailsViewer, useClass: PortalCaseDetailsViewer },          // Dependency Inversion
+    { provide: RouteReuseStrategy, useClass: KeepAliveOnBackRouteReuseStrategy }, // Strategy
+    provideHttpClient(
+      withInterceptorsFromDi(),                       // class-based: TokenInterceptor
+      withInterceptors([httpActivityInterceptor, familyServicesAuthInterceptor,
+                        revampTokenInterceptor, inFlightGetDedupeInterceptor])),
+    { provide: DateAdapter, useClass: CustomDateAdapter },                      // Adapter
+    provideAppLocale(),                               // ar-SA + أرقام عربية + paginator عربي
+    importProvidersFrom(TranslateModule.forRoot({ defaultLanguage: 'ar', loader: ... })),
+  ],
+};</code></pre>
+  <div class="grid g2">
+    <div class="card"><b>Zoneless</b><br>Angular مش بيعمل change detection بعد كل event أو timer. التحديث بيحصل لما signal يتغيّر، أو event في الـ template، أو <code>markForCheck</code>. عشان كده في أماكن زي <code>showSnackbar</code> بتلاقي <code>detectChanges()</code> يدوي.</div>
+    <div class="card"><b>provideX() style</b><br><code>provideAppLocale()</code> و<code>provideRootConfig()</code> بيرجّعوا <code>makeEnvironmentProviders([...])</code>. ده الأسلوب الحديث بدل الـ Modules: بتجمّع providers مرتبطة ببعض في function واحدة.</div>
+  </div>
+  <div class="note warn"><b>ملاحظة:</b> <code>angular.json</code> لسه حاطط <code>zone.js</code> في الـ polyfills مع إن التطبيق zoneless. ده حجم زيادة ملوش لازمة، وينفع كسؤال إنترفيو.</div>
+</section>
+
+<section id="http">
+  <h2>رحلة الـ Request <span class="en">Request lifecycle</span></h2>
+  <p class="lead">خلينا نمشي مع "حفظ" في شاشة الصادر والوارد من الضغطة لحد الرسالة.</p>
+  <div class="flow">
+    <span class="step">Component.save()</span><span class="to">→</span>
+    <span class="step">GlobalService.httpPut(url, body, destroyRef)</span><span class="to">→</span>
+    <span class="step">TokenInterceptor</span><span class="to">→</span>
+    <span class="step">httpActivity</span><span class="to">→</span>
+    <span class="step">familyServicesAuth</span><span class="to">→</span>
+    <span class="step">revampToken</span><span class="to">→</span>
+    <span class="step">inFlightGetDedupe</span><span class="to">→</span>
+    <span class="step">Backend</span>
+  </div>
+  <p>الـ response بيرجع بالترتيب العكسي. لو في error، <code>TokenInterceptor</code> بيحوّله لـ snackbar بالعربي.</p>
+
+  <h3>1) عنوان الـ API: الـ <code>APIs()</code> registry</h3>
+  <span class="file">projects/shared/src/lib/services/_apis.service.ts (1,360 سطر)</span>
+<pre><code>const APIs = (params?: Record&lt;string, any&gt;) =&gt; {
+  const BASE_URL = environment.BASE_URL;
+  return {
+    mailRecordUpdate: `${BASE_URL}/.../mail-record/${params?.id}`,
+    // ... ~880 عنوان
+  };
+};
+// الاستخدام
+APIs({ id }).mailRecordUpdate</code></pre>
+
+  <h3>2) الـ Facade: <code>GlobalService</code></h3>
+  <span class="file">projects/shared/src/lib/services/global.service.ts</span>
+<pre><code>httpGet&lt;T&gt;(url: string, destroyRef: DestroyRef, options?) {
+  return this.#http.get&lt;T&gt;(url, options).pipe(takeUntilDestroyed(destroyRef));
+}</code></pre>
+  <p>كل request مربوط بعمر الـ component. لو المستخدم قفل الشاشة، الـ request بيتلغي تلقائياً، فمفيش memory leak.</p>
+
+  <h3>3) سلسلة الـ Interceptors</h3>
+  <table>
+    <tr><th>Interceptor</th><th>بيعمل إيه</th></tr>
+    <tr><td class="ltr"><code>TokenInterceptor</code></td><td>بيضيف <code>Authorization</code> و<code>X-PPO-SCREEN-CODE</code>. لو جه 401 بيعمل refresh للتوكن <b>مرة واحدة</b> وكل الـ requests التانية تستنى (BehaviorSubject). وبيحوّل الأخطاء لرسائل حسب <code>ERROR_HANDLING</code>.</td></tr>
+    <tr><td class="ltr"><code>httpActivityInterceptor</code></td><td>عدّاد signal للـ requests الشغالة (<code>busy</code>)، عشان نفرّق بين "لسه بيحمّل" و"القائمة فاضية فعلاً".</td></tr>
+    <tr><td class="ltr"><code>familyServicesAuthInterceptor</code></td><td>شغال على عناوين خدمات الأسرة بس، وبيستخدم token تاني.</td></tr>
+    <tr><td class="ltr"><code>revampTokenInterceptor</code></td><td>بيبعت token الـ revamp لعناوين family-services (match بالـ host).</td></tr>
+    <tr><td class="ltr"><code>inFlightGetDedupeInterceptor</code></td><td>لو نفس الـ GET اتبعت مرتين في نفس الوقت، بيبعته مرة واحدة ويوزّع النتيجة على الاتنين (<code>share()</code> + <code>structuredClone</code>). <b>ده مش cache</b>: أول ما الرد يوصل، الـ entry بيتمسح.</td></tr>
+  </table>
+
+  <h3>4) إعدادات لكل request: <code>HttpContextToken</code></h3>
+  <span class="file">projects/shared/src/lib/interceptors/error-handling.context.ts</span>
+<pre><code>export enum ErrorHandlingMode { AUTO = 'auto', BACKEND_MESSAGE = 'backend-message', SILENT = 'silent' }
+export const ERROR_HANDLING = new HttpContextToken&lt;ErrorHandlingMode&gt;(() =&gt; ErrorHandlingMode.AUTO);
+
+// في الـ component:
+this.#http.get(url, { context: withErrorHandling(ErrorHandlingMode.SILENT) });</code></pre>
+  <p>بدل ما تحط header وهمي أو flag في الـ URL، بتبعت metadata للـ interceptor بشكل type-safe. ونفس الفكرة متطبقة في <code>SCREEN_CODE</code> عشان تغيّر الـ screen code لـ request واحد.</p>
+</section>
+
+<section id="routing">
+  <h2>الـ Routing والصلاحيات <span class="en">Routing &amp; RBAC</span></h2>
+  <span class="file">projects/ppo-family-settings/src/app/app.routes.ts</span>
+<pre><code>{ path: '', loadComponent: () =&gt; import('@shared/...').then(m =&gt; m.DashboardComponent),
+  canActivate: [authGuard],
+  data: { menuItems: FAMILY_SETTINGS_MENU_ITEMS, showNotifications: true },
+  children: [
+    { path: RoutePaths.Fees,
+      loadChildren: () =&gt; import('.../fees/fees.routes').then(m =&gt; m.FEES_ROUTES),
+      canMatch: [roleGuard],
+      data: { permissions: [MainPermission.FEESETTINGS] } },
+  ]}</code></pre>
+  <div class="grid g2">
+    <div class="card"><b>Shell واحد لكل التطبيقات</b><br>الـ <code>DashboardComponent</code> موجود في shared، وكل تطبيق بيبعتله القائمة بتاعته عن طريق <code>route.data.menuItems</code>. ده <b>configuration بالـ data</b> بدل ما تكرر الـ layout في كل تطبيق.</div>
+    <div class="card"><b>CanMatch بدل CanActivate</b><br><code>roleGuard</code> معمول <code>CanMatchFn</code>: لو المستخدم ملوش صلاحية، الـ route مش بيتطابق أصلاً، <b>وملف الـ JS بتاع الشاشة مش بيتحمّل</b>.</div>
+  </div>
+  <h3>الصلاحيات: 3 طبقات</h3>
+  <ol>
+    <li><b>Route:</b> <code>roleGuard</code> بيقرا <code>data.permissions</code>.</li>
+    <li><b>Template:</b> الـ structural directive <code>*hasRole="'FEES_EXTRACTIONS_ADD'"</code> بيخفي الأزرار.</li>
+    <li><b>Code:</b> <code>RolesService.hasPermission()</code>. بيعتمد كله على signals، وبيحوّل الصلاحيات لـ Sets عشان البحث يبقى O(1).</li>
+  </ol>
+  <p>الصلاحية شكلها <code>MAIN_SUB_ACTION</code>، وبتتبني بـ <code>buildPermission(main, sub, action)</code>.</p>
+  <div class="note bad"><b>مهم في الإنترفيو:</b> صلاحيات الفرونت إند <b>UX بس، مش أمان</b>. الحماية الحقيقية لازم تبقى في الباك إند، لأن أي حد يقدر يبعت request مباشرة.</div>
+</section>
+
+<section id="shell">
+  <h2>الـ UI Shell والجداول <span class="en">Side panel &amp; data tables</span></h2>
+  <h3>الـ Sidenav: إنشاء Component ديناميكي</h3>
+  <p>معظم الفورمز (إضافة/تعديل/استعراض) بتفتح في panel جانبي. الـ component بيتعمل وقت التشغيل:</p>
+  <span class="file">projects/shared/src/lib/components/dashboard/dashboard.component.ts</span>
+<pre><code>// جوه effect() بيراقب isCleared()
+this.#componentRef = this.viewContainer()?.createComponent(this.component()!, { injector });
+this.#componentRef?.setInput('data', this.#sidenavWrapperService.data());</code></pre>
+<pre><code>// من أي شاشة:
+this.#globalService.showSidenav(OutgoingIncomingViewComponent, record);
+// من جوه الـ View، تفتح التعديل في نفس الـ panel (مع back stack):
+this.#globalService.setComponent(OutgoingIncomingFormComponent, this.data());</code></pre>
+  <p>عشان كده كل فورم جانبي فيه <code>data = input&lt;...&gt;()</code>. ده العقد (contract) اللي بين الـ shell والفورم. وفي <code>#backStack</code> بيخلّي زرار الرجوع يرجّعك للشاشة اللي قبلها جوه الـ panel.</p>
+
+  <h3>الجداول: <code>CustomDataSource</code></h3>
+  <span class="file">projects/shared/src/lib/utils/custom-data-source.util.ts</span>
+<pre><code>connect() {
+  merge(this.paginator.page, this.#$reloadData).pipe(
+    startWith({}),
+    tap(() =&gt; this.isLoadingResults.set(true)),
+    switchMap(() =&gt; (this.isHttpPost() ? this.#postData() : this.#getData())),
+    takeUntilDestroyed(this.destroyRef),
+  ).subscribe(data =&gt; this.filteredDataList.set(this.adaptPage(data)));
+}
+protected adaptPage(data) { return data; }   // hook ← Template Method</code></pre>
+  <ul>
+    <li><code>switchMap</code>: لو غيّرت الصفحة قبل ما الأولى ترجع، الـ request القديم بيتلغي.</li>
+    <li>الحالة كلها signals: <code>pageIndex</code>، <code>isLoadingResults</code>، <code>hasData</code>.</li>
+    <li><code>persist()</code> بيحفظ البحث والصفحة في <code>TableStateStore</code>، فلما ترجع للشاشة تلاقي نفس النتائج.</li>
+  </ul>
+</section>
+
+<section id="state">
+  <h2>الـ State: Signals و RxJS <span class="en">State management</span></h2>
+  <p class="lead">المشروع مش بيستخدم NgRx. القاعدة اللي ماشي عليها: <b>Signals للحالة (state)، وRxJS للأحداث والـ streams</b>.</p>
+  <table>
+    <tr><th>Signals</th><th>RxJS</th></tr>
+    <tr><td><code>AuthService.isLoggedIn</code>، <code>RolesService.userPermissions</code>، <code>SidenavWrapperService.#isOpen</code>، بيانات الـ dropdowns، <code>isSaving</code></td>
+        <td>HTTP، أحداث الـ Router، <code>Subject</code> للإغلاق والتحديث، الـ token refresh (<code>BehaviorSubject</code>)، <code>switchMap</code> و<code>exhaustMap</code></td></tr>
+  </table>
+  <h3>الـ Stores البسيطة</h3>
+  <ul>
+    <li><b><code>TableStateStore</code></b>: <code>Map</code> في الذاكرة لحالة الجداول.</li>
+    <li><b><code>StorageService</code></b>: localStorage/sessionStorage بـ typed keys. القيم بتتحوّل base64، وده <b>تمويه مش تشفير</b>.</li>
+    <li><b><code>KeepAliveOnBackRouteReuseStrategy</code></b>: بيحتفظ بالصفحة نفسها في الذاكرة لما ترجع بزرار Back في المتصفح.</li>
+  </ul>
+  <h3>اللغة والاتجاه <span class="en">i18n &amp; RTL</span></h3>
+  <ul>
+    <li><code>ngx-translate</code> بملف <code>ar.json</code> لكل تطبيق، واللغة الافتراضية <code>ar</code>.</li>
+    <li>الاتجاه ثابت: <code>&lt;html lang="ar" dir="rtl"&gt;</code>.</li>
+    <li><code>provideAppLocale()</code>: بيسجّل <code>ar-SA</code>، وpaginator عربي، و<code>DomDigitTransformService</code> اللي بيحوّل الأرقام للأرقام العربية الهندية.</li>
+    <li>رسايل الأخطاء: كود الباك إند <code>E1001</code> ← <code>ErrorCodes</code> ← <code>errors.DUPLICATE_KEY_VIOLATION</code> ← "بيان مسجل من قبل".</li>
+  </ul>
+</section>
+<section id="patterns">
+  <h2>الـ Design Patterns في المشروع <span class="en">Design patterns — verified in code</span></h2>
+  <p class="lead">كل pattern هنا اتأكدنا إنه موجود فعلاً في الكود. في الإنترفيو قول: "استخدمت الـ pattern ده في مشروع حقيقي عشان كذا، وعيبه كذا".</p>
+
+  <div class="card">
+    <div class="pattern-head"><h3>1. Chain of Responsibility</h3><span class="en">HTTP Interceptors</span></div>
+    <p><b>الفكرة:</b> الـ request بيعدّي على سلسلة handlers. كل واحد يقرر: يعالجه، أو يعدّله ويبعته للي بعده (<code>next(req)</code>).</p>
+    <span class="file">projects/shared/src/lib/interceptors/in-flight-get-dedupe.interceptor.ts</span>
+<pre><code>if (req.method !== 'GET' || req.responseType !== 'json') return next(req);   // مش شغلي ← عدّيه
+const key = `${req.urlWithParams}|${headers}`;
+const existing = inFlight.get(key);
+if (existing) return existing.pipe(map(withOwnBody));
+const shared$ = next(req).pipe(finalize(() =&gt; inFlight.delete(key)), share());
+inFlight.set(key, shared$);
+return shared$.pipe(map(withOwnBody));</code></pre>
+    <div class="note warn"><b>عيب:</b> <code>TokenInterceptor</code> بيعمل 4 حاجات (headers، refresh، رسائل الأخطاء، logout)، وده كسر لـ Single Responsibility. وكمان في خلط بين interceptors قديمة (class + DI) وجديدة (functional).</div>
+  </div>
+
+  <div class="card">
+    <div class="pattern-head"><h3>2. Facade</h3><span class="en">GlobalService</span></div>
+    <p><b>الفكرة:</b> واجهة واحدة بسيطة قدام أنظمة كتير معقدة. الـ component يقول <code>showSnackbar('common.addDone')</code> ومش محتاج يعرف <code>MatSnackBar</code> ولا الترجمة ولا الـ overlay.</p>
+    <span class="file">projects/shared/src/lib/services/global.service.ts</span>
+<pre><code>showSnackbar(message, panelClass = LIGHT, duration = 5000) { ... }
+showSidenav(component, data) { this.toggle(); this.setComponent(component, data); }
+httpPost&lt;T&gt;(url, body, destroyRef) { return this.#http.post&lt;T&gt;(url, body).pipe(takeUntilDestroyed(destroyRef)); }</code></pre>
+    <div class="note warn"><b>عيب:</b> الـ Facade بقى <b>God Service</b> (531 سطر): snackbar وdialog وsidenav وpolling وHTTP. والأفضل تقسيمه لـ <code>NotificationService</code> و<code>SidePanelService</code> و<code>ApiClient</code>.</div>
+  </div>
+
+  <div class="card">
+    <div class="pattern-head"><h3>3. Strategy</h3><span class="en">RouteReuseStrategy · DateAdapter · PaginatorIntl</span></div>
+    <p><b>الفكرة:</b> Angular بيعرّف "عقد" (abstract class)، وإنت بتبدّل الطريقة اللي بيتنفّذ بيها من غير ما تلمس كود Angular نفسه.</p>
+    <span class="file">projects/ppo-customer-portal/src/app/core/route-reuse/keep-alive-on-back.route-reuse-strategy.ts</span>
+<pre><code>export class KeepAliveOnBackRouteReuseStrategy extends BaseRouteReuseStrategy {
+  override shouldDetach(route) { return route.routeConfig?.data?.[KEEP_ALIVE_ON_BACK] === true; }
+  override store(route, handle) { ... this.#kept.set(config, { handle, userId: this.#currentUserId() }); }
+  // مش بيستخدم inject(Router) عشان الـ Router نفسه بيتبني بالـ strategy دي ← circular dependency
+  #currentUserId() { return this.#injector.get(AuthService).userId() ?? null; }
+}
+// app.config.ts
+{ provide: RouteReuseStrategy, useClass: KeepAliveOnBackRouteReuseStrategy }</code></pre>
+    <p>بيرجّع الصفحة المحفوظة بس لو: الرجوع كان بزرار Back في المتصفح، والمستخدم مخرجش من نفس القسم، ولسه نفس المستخدم (أمان). غير كده بيعمل <code>destroy()</code> عشان ميبقاش في memory leak.</p>
+  </div>
+
+  <div class="card">
+    <div class="pattern-head"><h3>4. Dependency Inversion (Ports &amp; Adapters)</h3><span class="en">Abstract class as DI token</span></div>
+    <p><b>الفكرة:</b> مكتبة family-services محتاجة "تفتح تفاصيل قضية"، بس مينفعش تعتمد على البوابة. فبتعرّف <b>عقد</b>، والبوابة هي اللي بتنفّذه.</p>
+<pre><code>// family-services (المكتبة) — Port
+export abstract class CaseDetailsViewer { abstract open(request: CaseDetailsViewRequest): void; }
+
+// customer-portal (التطبيق) — Adapter
+export class PortalCaseDetailsViewer extends CaseDetailsViewer { open(req) { this.#dialog.open(...); } }
+
+// app.config.ts
+{ provide: CaseDetailsViewer, useClass: PortalCaseDetailsViewer }
+
+// الاستخدام — optional: لو مفيش تطبيق وفّره، الميزة بتختفي بهدوء
+#viewer = inject(CaseDetailsViewer, { optional: true });</code></pre>
+    <div class="note good"><b>ليه abstract class مش interface؟</b> الـ interface بيختفي بعد الـ compile، فمينفعش يبقى DI token. الـ abstract class بيفضل موجود وقت التشغيل. وفي الاختبارات بيتعمل له mock بسهولة: <code>jasmine.createSpyObj&lt;CaseDetailsViewer&gt;</code>.</div>
+  </div>
+
+  <div class="card">
+    <div class="pattern-head"><h3>5. Adapter</h3><span class="en">CustomDateAdapter · response mappers</span></div>
+    <span class="file">projects/shared/src/lib/adapters/custom-date-adapter.ts</span>
+<pre><code>export class CustomDateAdapter extends NativeDateAdapter {
+  // بيحوّل بين DD/MM/YYYY والأرقام العربية وبين Date، وبيرفض تواريخ مستحيلة زي 31/02
+}
+{ provide: DateAdapter, useClass: CustomDateAdapter }</code></pre>
+    <p>وفي adapters صغيرة للـ responses، زي <code>mapGlobalEnumsToOptions</code> اللي بيحوّل <code>{id, arabicName}</code> لـ <code>{id, name}</code>، و<code>resourceId ?? id</code> عشان يوحّد شكلين مختلفين للـ response.</p>
+  </div>
+
+  <div class="card">
+    <div class="pattern-head"><h3>6. Template Method</h3><span class="en">CustomDataSource · AbstractReportPage · BaseCrudService</span></div>
+    <p><b>الفكرة:</b> الـ base class بيحدد خطوات الخوارزمية، والـ subclass بيغيّر خطوة معينة (hook).</p>
+<pre><code>// CustomDataSource: الخوارزمية ثابتة في connect()، والـ hook هو adaptPage()
+protected adaptPage(data) { return data; }
+
+// CriteriaRequiredDataSource
+override adaptPage(data) { ... }
+
+// AbstractReportPage.printReport() بيستدعي:
+beforePrintCommit() → beforePrint() → beforePrintAsync() → printCopies()</code></pre>
+    <div class="note warn"><b>عيب:</b> الوراثة العميقة. <code>AbstractReportPage</code> بيعمل inject لأكتر من 8 services، فكل subclass بيورث coupling مخفي. في Angular الحديث، الـ composition (services + inputs) غالباً أحسن.</div>
+  </div>
+
+  <div class="card">
+    <div class="pattern-head"><h3>7. Observer</h3><span class="en">RxJS Subjects · Signals · effect</span></div>
+<pre><code>// Subject خاص، والبرة بيشوفوه read-only بس
+#closedEmittier = new Subject&lt;any&gt;();
+get sidenavCloseEmittier() { return this.#closedEmittier.asObservable(); }
+
+// Parent → Child عن طريق stream، والـ child بيمنع الضغط المزدوج بـ exhaustMap
+readonly payload$ = new Subject&lt;unknown&gt;();          // outgoing-incoming-form
+payload$ = input&lt;Observable&lt;unknown&gt; | null&gt;();       // document-folders
+this.payload$()?.pipe(exhaustMap(p =&gt; this.createRecord()!(p)))</code></pre>
+  </div>
+
+  <div class="card">
+    <div class="pattern-head"><h3>8. Command / Callback injection</h3><span class="en">CreateRecordFn</span></div>
+    <p><b>الفكرة:</b> الـ component المشترك (<code>document-folders</code>) محتاج "ينشئ السجل وبعدين يرفع المرفقات"، بس هو ميعرفش السجل ده نوعه إيه. فالـ parent بيبعتله <b>الأمر</b> نفسه كـ function.</p>
+<pre><code>export type CreateRecordFn = (payload: unknown) =&gt; Observable&lt;number&gt;;
+createRecord = input&lt;CreateRecordFn | null&gt;(null);      // document-folders
+
+readonly createMailRecord: CreateRecordFn = (payload) =&gt;
+  this.#globalService.httpPost(APIs().mailRecordRegister, payload, this.#destroyRef).pipe(map(...));</code></pre>
+  </div>
+
+  <div class="card">
+    <div class="pattern-head"><h3>9. Configuration via Inputs (Open/Closed)</h3><span class="en">case-fee-items-rule · select-search-field</span></div>
+    <p>component واحد بيتستخدم في 6 شاشات رسوم، وكل شاشة بتغيّر سلوكه بـ inputs من غير ما تعدّل الكود المشترك.</p>
+<pre><code>showMoneyRange = input&lt;boolean&gt;(false);
+allowDuplicateFeeItems = input&lt;boolean&gt;(false);   // اتضاف لحل bug «بيان مسجل من قبل» في رسوم الاستخراجات
+prefillFirstRowOnEdit = input&lt;boolean&gt;(false);
+otherRequistBody = model&lt;FeeParentRequestDetailed[]&gt;([]);  // two-way binding
+
+&lt;family-setting-case-fee-items-rule [showMoneyRange]="false" [allowDuplicateFeeItems]="true" /&gt;</code></pre>
+    <div class="note warn"><b>عيب:</b> كل ما تزود flag، الـ component بيكبر (أكتر من 1,200 سطر) والحالات بتتضاعف. لما الـ flags تكتر، فكّر في <b>Strategy</b> (تبعت object فيه السلوك) أو في components أصغر بالـ composition.</div>
+  </div>
+
+  <div class="card">
+    <div class="pattern-head"><h3>10. Registry / Lookup Map</h3><span class="en">APIs() · enumSignalMap · ErrorCodes</span></div>
+<pre><code>private enumSignalMap: Partial&lt;Record&lt;LookupEnums, WritableSignal&lt;Option[]&gt;&gt;&gt; = {
+  [LookupEnums.MAIL_DELIVERY_METHOD]: this.mailDeliveryMethods,
+  [LookupEnums.MAIL_CLASSIFICATION]:  this.mailClassifications,
+};
+// request واحد بيجيب كل الـ lookups، وsetEnums بتملا كل signal من الـ map — بدل if/else طويلة</code></pre>
+    <div class="note warn"><b>عيب في <code>APIs()</code>:</b> كل نداء بيبني حوالي 880 string من الأول، والـ params من نوع <code>any</code>. والبديل: functions صغيرة typed لكل domain، زي <code>mailRecordApi.update(id)</code>.</div>
+  </div>
+
+  <div class="card">
+    <div class="pattern-head"><h3>11. Singleton &amp; InjectionToken with factory</h3><span class="en">providedIn: 'root'</span></div>
+<pre><code>export const DOCUMENT_PRINTER_SDK_LOADER = new InjectionToken&lt;() =&gt; Promise&lt;DynamsoftWebTwainEnv&gt;&gt;(
+  'DOCUMENT_PRINTER_SDK_LOADER', { providedIn: 'root', factory: () =&gt; loadDynamsoftWebTwain });</code></pre>
+    <p>الـ token ليه قيمة افتراضية، والاختبارات تقدر تبدّله بـ fake من غير ما تحمّل SDK الطابعة الحقيقي.</p>
+  </div>
+
+  <div class="card">
+    <div class="pattern-head"><h3>12. Directives (سلوك قابل لإعادة الاستخدام)</h3><span class="en">Structural &amp; attribute directives</span></div>
+<pre><code>// Structural — بيضيف/يشيل view حسب الصلاحية، بـ signal inputs + effect
+&lt;button *hasRole="'FEES_EXTRACTIONS_EDIT'; operator: 'AND'"&gt;تعديل&lt;/button&gt;
+
+// Attribute — بيمنع حروف معينة ويحوّل الأرقام العربية
+&lt;input blockInvalidInput [allowedChars]="'.'" /&gt;</code></pre>
+  </div>
+
+  <div class="card">
+    <div class="pattern-head"><h3>13. Single-flight / Request coalescing</h3><span class="en">Token refresh · dedupe · issuance</span></div>
+<pre><code>// لو 5 requests رجعوا 401 مع بعض، يحصل refresh واحد بس، والباقي يستنى
+if (!this.#isRefreshing) { this.#isRefreshing = true; this.#refreshTokenSubject.next(null); /* refresh */ }
+return this.#refreshTokenSubject.pipe(filter(t =&gt; t !== null), take(1), switchMap(t =&gt; next(addToken(req, t))));
+
+// نفس الفكرة بـ Promise:
+this.#issuance ??= this.#issue().finally(() =&gt; (this.#issuance = null));</code></pre>
+  </div>
+
+  <div class="card">
+    <div class="pattern-head"><h3>14. Guards (functional)</h3><span class="en">CanMatchFn · CanActivateFn</span></div>
+<pre><code>export const roleGuard: CanMatchFn = (route) =&gt; {
+  const roles = inject(RolesService);
+  if (roles.isSuperAdmin()) return true;
+  const perms = route.data?.['permissions'] ?? [];
+  return route.data?.['requireAllPermissions'] ? roles.hasAllPermissions(perms) : roles.hasAnyPermission(perms);
+};</code></pre>
+  </div>
+</section>
+
+<section id="modern">
+  <h2>Angular الحديث بالأرقام <span class="en">Modern Angular adoption</span></h2>
+  <p class="lead">الأرقام دي تقدر تقولها في الإنترفيو عشان توضّح إن المشروع ماشي بأسلوب Angular الحديث.</p>
+  <table>
+    <tr><th>الحديث</th><th>العدد</th><th>القديم</th><th>العدد</th></tr>
+    <tr><td><code>input()</code></td><td class="num">1,550</td><td><code>@Input</code></td><td class="num">49</td></tr>
+    <tr><td><code>output()</code></td><td class="num">351</td><td><code>@Output</code></td><td class="num">5</td></tr>
+    <tr><td><code>viewChild()</code></td><td class="num">292</td><td><code>@ViewChild</code></td><td class="num">15</td></tr>
+    <tr><td><code>takeUntilDestroyed</code></td><td class="num">1,064</td><td><code>ngOnDestroy</code></td><td class="num">19</td></tr>
+    <tr><td><code>computed()</code></td><td class="num">3,646</td><td><code>effect()</code></td><td class="num">684</td></tr>
+    <tr><td><code>OnPush</code></td><td class="num">883 / 1,228</td><td><code>loadComponent</code></td><td class="num">579</td></tr>
+    <tr><td><code>linkedSignal</code></td><td class="num">61</td><td><code>rxResource</code></td><td class="num">14</td></tr>
+    <tr><td><code>toSignal</code></td><td class="num">162</td><td><code>model()</code></td><td class="num">49</td></tr>
+  </table>
+  <div class="note">الأرقام تقريبية (بحث نصي في الكود من غير ملفات الـ spec). <code>@defer</code> مش مستخدم خالص، وده ممكن يبقى تحسين للشاشات التقيلة.</div>
+</section>
+
+<section id="smells">
+  <h2>نقاط الضعف والتحسين <span class="en">Code smells &amp; improvements</span></h2>
+  <p class="lead">"إيه اللي كنت هتحسّنه في المشروع؟" من أشهر أسئلة الإنترفيو. دي إجابات بدليل من الكود.</p>
+  <table>
+    <tr><th>المشكلة</th><th>الدليل</th><th>التحسين</th></tr>
+    <tr><td><b>God components</b></td><td>56 ملف أكبر من 1,000 سطر. أكبرهم <code>request-details.ts</code> (5,550 سطر)</td><td>تقسيم لـ components أصغر، ونقل الـ logic لـ services أو facades</td></tr>
+    <tr><td><b>استخدام <code>any</code></b></td><td>حوالي 1,275 سطر، منهم في APIs أساسية (<code>ResponseBody&lt;any&gt;</code>)</td><td>generics و<code>unknown</code>، ونفعّل <code>no-explicit-any</code> بالتدريج</td></tr>
+    <tr><td><b>God service</b></td><td><code>GlobalService</code> بـ 531 سطر و6 مسؤوليات</td><td>تقسيم حسب المسؤولية</td></tr>
+    <tr><td><b>Nested subscribe</b></td><td>حوالي 27 مكان: <code>afterClosed().subscribe(() =&gt; http.delete().subscribe())</code></td><td><code>afterClosed().pipe(filter(Boolean), switchMap(...))</code></td></tr>
+    <tr><td><b>Guard بيرجّع true بعد redirect</b></td><td><code>authGuard</code> في <code>auth.guard.ts</code></td><td><code>return router.createUrlTree(['/auth/login'])</code></td></tr>
+    <tr><td><b>تكرار</b></td><td>نوعين <code>AuthService</code>، ومجموعتين interceptors، وكود <code>enumSignalMap</code> متنسخ في أكتر من شاشة</td><td>توحيد، أو helper مشترك</td></tr>
+    <tr><td><b>Double-submit اتصلح شاشة شاشة</b></td><td>حوالي 50 commit لنفس الحل (#97083، #96630)</td><td>directive أو <code>exhaustMap</code> مركزي، أو base للفورمز</td></tr>
+    <tr><td><b>اختبارات قليلة</b></td><td>73 spec من 2,337 ملف، و<code>ppo-family-settings</code> عنده 0 spec. والـ schematics فيها <code>skipTests: true</code></td><td>نبدأ بالـ shared logic: interceptors وguards وutils</td></tr>
+    <tr><td><b>Errors بتتبلع</b></td><td><code>catchError(() =&gt; of(null))</code> في الـ data source</td><td>حالة error واضحة في الـ UI</td></tr>
+    <tr><td><b>Storage</b></td><td>base64 مش تشفير</td><td>منحطش بيانات حساسة في الـ storage أصلاً</td></tr>
+    <tr><td><b>APIs قديمة</b></td><td><code>APP_INITIALIZER</code>، و<code>zone.js</code> في الـ polyfills</td><td><code>provideAppInitializer</code>، ونشيل zone.js</td></tr>
+    <tr><td><b>Mock data في الـ production lib</b></td><td><code>prosecutions-duties-mockup.data.ts</code> (1,986 سطر)</td><td>ننقله لفولدر testing</td></tr>
+  </table>
+  <div class="note good"><b>وكمان قول الحاجات الكويسة:</b> signals في كل حتة، وOnPush وzoneless، وfunctional guards وinterceptors، و<code>HttpContextToken</code>، وdedupe interceptor، وDI ports بين التطبيقات. الـ interviewer عايز يشوف إنك بتوازن، مش بتنتقد وبس.</div>
+</section>
+<section id="qa">
+  <h2>أسئلة الإنترفيو <span class="en">Interview questions</span></h2>
+  <p class="lead">الإجابة بالإنجليزي زي الإنترفيو، وتحتها ملاحظة بالعربي فيها المثال من المشروع. جاوب بصوت عالي الأول، وبعدين افتح الإجابة.</p>
+  <div class="toolbar" data-scope="qa">
+    <input type="search" placeholder="ابحث في الأسئلة… (مثلاً: signal, interceptor, OnPush)" aria-label="Search questions">
+    <button data-level="all" class="on">الكل</button>
+    <button data-level="jr">Junior</button>
+    <button data-level="mid">Mid</button>
+    <button data-level="sr">Senior</button>
+    <button data-action="todo">اللي لسه</button>
+    <button data-action="expand">فتح الكل</button>
+  </div>
+
+  <!-- ===================== JUNIOR ===================== -->
+  <details class="qa" data-level="jr" data-id="q01"><summary><span class="tag jr">Junior</span><span class="q">What is a standalone component and why did Angular move to it?</span></summary><div class="body"><div class="ans">
+    A standalone component declares its own dependencies in <code>imports: [...]</code> instead of belonging to an <code>NgModule</code>. Benefits: less boilerplate, clearer dependencies per file, easier lazy loading (<code>loadComponent</code>) and better tree-shaking. Since Angular 19 it is the default.
+  </div><div class="ar">في المشروع: مفيش <code>NgModule</code> خالص. كل component بيعمل import لاحتياجاته بنفسه، زي <code>OutgoingIncomingFormComponent</code> اللي بيستورد <code>ReactiveFormsModule</code> و<code>SelectSearchFieldComponent</code>. وفي 579 route بيستخدم <code>loadComponent</code>.</div></div></details>
+
+  <details class="qa" data-level="jr" data-id="q02"><summary><span class="tag jr">Junior</span><span class="q">Explain signal(), computed() and effect().</span></summary><div class="body"><div class="ans">
+    <ul>
+      <li><b>signal</b>: a writable reactive value (<code>set</code>, <code>update</code>). Reading it inside a template or computed tracks it.</li>
+      <li><b>computed</b>: a derived, read-only, lazy and memoized value. Recomputes only when its dependencies change.</li>
+      <li><b>effect</b>: runs side effects when the signals it reads change (logging, syncing to a form, DOM work). Should not be used to derive state — use <code>computed</code> or <code>linkedSignal</code> for that.</li>
+    </ul>
+  </div><div class="ar">مثال: <code>isEditMode = computed(() =&gt; !!this.data()?.id)</code>، وفي <code>effect</code> بيملا الفورم لما الـ <code>data</code> تتغير. في المشروع في 3,646 <code>computed</code> و684 <code>effect</code>.</div></div></details>
+
+  <details class="qa" data-level="jr" data-id="q03"><summary><span class="tag jr">Junior</span><span class="q">input() vs @Input() — what is the difference?</span></summary><div class="body"><div class="ans">
+    <code>input()</code> returns a read-only signal, so you can use it directly in <code>computed</code>/<code>effect</code> without <code>ngOnChanges</code>. It supports <code>input.required()</code>, transforms and aliases. <code>@Input()</code> is a plain property and needs <code>ngOnChanges</code> or setters to react to changes. <code>model()</code> is the two-way version.
+  </div><div class="ar">في المشروع: 1,550 <code>input()</code> قصاد 49 <code>@Input</code>. ومثال على <code>model()</code>: <code>otherRequistBody = model&lt;...&gt;([])</code> مع <code>[(otherRequistBody)]</code>.</div></div></details>
+
+  <details class="qa" data-level="jr" data-id="q04"><summary><span class="tag jr">Junior</span><span class="q">What is an HTTP interceptor? Give real use cases.</span></summary><div class="body"><div class="ans">
+    A function (or class) that sits between <code>HttpClient</code> and the network and can modify requests/responses. Uses: adding auth headers, refreshing tokens, global error messages, loading indicators, logging, caching/deduplication, retry.
+  </div><div class="ar">عندنا 5: <code>TokenInterceptor</code> (توكن + refresh + أخطاء)، و<code>httpActivityInterceptor</code> (loading)، و<code>inFlightGetDedupeInterceptor</code> (منع التكرار)، و2 لخدمات الأسرة.</div></div></details>
+
+  <details class="qa" data-level="jr" data-id="q05"><summary><span class="tag jr">Junior</span><span class="q">CanActivate vs CanMatch — when do you use each?</span></summary><div class="body"><div class="ans">
+    <b>CanActivate</b> runs after the route is matched — the lazy chunk may already be downloaded. <b>CanMatch</b> runs during matching: if it returns false, the router tries the next route and the lazy chunk is never loaded. Use CanMatch for permission-based lazy features, or to choose between two routes with the same path.
+  </div><div class="ar"><code>roleGuard</code> عندنا <code>CanMatchFn</code>، فالمستخدم اللي ملوش صلاحية على الرسوم مش بيحمّل كود شاشات الرسوم أصلاً.</div></div></details>
+
+  <details class="qa" data-level="jr" data-id="q06"><summary><span class="tag jr">Junior</span><span class="q">Reactive forms vs template-driven forms?</span></summary><div class="body"><div class="ans">
+    Reactive forms define the model in TypeScript (<code>FormGroup</code>/<code>FormControl</code>), are synchronous, typed, easy to test and to change dynamically (add validators, disable fields). Template-driven forms use <code>ngModel</code> in the template — simpler for tiny forms but harder to control. For enterprise forms with dynamic rules, reactive is the right choice.
+  </div><div class="ar">المشروع كله reactive، و<code>FormGroup&lt;</code> typed مستخدم 254 مرة. مثال: التصنيف بيبقى required بس لو النيابة جزئية (<code>applyCaseTypeRequirement</code>).</div></div></details>
+
+  <details class="qa" data-level="jr" data-id="q07"><summary><span class="tag jr">Junior</span><span class="q">form.value vs form.getRawValue()?</span></summary><div class="body"><div class="ans">
+    <code>form.value</code> excludes disabled controls. <code>getRawValue()</code> includes them. Reading a single control's <code>.value</code> always works even if disabled.
+  </div><div class="ar">في شاشة الصادر والوارد الحقول المقفولة في التعديل لازم تتبعت، فـ <code>buildRequestBody()</code> بيقرا كل control لوحده. ولو كان استخدم <code>form.value</code>، كانت النيابة هتتبعت <code>undefined</code>.</div></div></details>
+
+  <details class="qa" data-level="jr" data-id="q08"><summary><span class="tag jr">Junior</span><span class="q">What does providedIn: 'root' mean?</span></summary><div class="body"><div class="ans">
+    The service is registered in the root injector as a singleton for the whole app, and it is tree-shakable (removed from the bundle if nobody injects it). Providing it in a component's <code>providers</code> instead creates a new instance per component.
+  </div><div class="ar">عندنا 115 service <code>providedIn: 'root'</code>، زي <code>GlobalService</code> و<code>RolesService</code> و<code>SidenavWrapperService</code>.</div></div></details>
+
+  <details class="qa" data-level="jr" data-id="q09"><summary><span class="tag jr">Junior</span><span class="q">Observable vs Promise?</span></summary><div class="body"><div class="ans">
+    A Promise is eager, resolves once and cannot be cancelled. An Observable is lazy (nothing happens until subscribe), can emit many values, can be cancelled (unsubscribe) and composed with operators (<code>switchMap</code>, <code>debounceTime</code>...). HTTP in Angular returns Observables so requests can be cancelled.
+  </div><div class="ar">الإلغاء ده هو اللي بيخلّي <code>takeUntilDestroyed</code> و<code>switchMap</code> يلغوا الـ request القديم.</div></div></details>
+
+  <details class="qa" data-level="jr" data-id="q10"><summary><span class="tag jr">Junior</span><span class="q">Structural vs attribute directives?</span></summary><div class="body"><div class="ans">
+    Structural directives change the DOM structure by adding/removing views (<code>*ngIf</code>, <code>@if</code>, custom <code>*hasRole</code>) using <code>TemplateRef</code> + <code>ViewContainerRef</code>. Attribute directives change the behavior or look of an existing element (<code>blockInvalidInput</code>, <code>[ngClass]</code>).
+  </div><div class="ar"><code>*hasRole</code> structural (بيشيل الزرار من الـ DOM)، و<code>blockInvalidInput</code> attribute (بيمنع حروف في نفس الـ input).</div></div></details>
+
+  <details class="qa" data-level="jr" data-id="q11"><summary><span class="tag jr">Junior</span><span class="q">What is a pure pipe?</span></summary><div class="body"><div class="ans">
+    A pure pipe re-runs only when its input reference changes, so it is cheap and cached. An impure pipe runs on every change detection. Prefer pure pipes; for arrays, return new references instead of mutating.
+  </div><div class="ar">مثال: <code>HijriDatePipe</code> بيحوّل التاريخ لهجري بـ <code>Intl</code>.</div></div></details>
+
+  <details class="qa" data-level="jr" data-id="q12"><summary><span class="tag jr">Junior</span><span class="q">How does lazy loading work in Angular?</span></summary><div class="body"><div class="ans">
+    <code>loadComponent</code>/<code>loadChildren</code> use dynamic <code>import()</code>; the bundler creates a separate chunk that is downloaded only when the route is visited. It reduces initial bundle size and startup time.
+  </div><div class="ar">كل قسم (الرسوم، المطالبات…) ملف routes لوحده بـ <code>loadChildren</code>.</div></div></details>
+
+  <!-- ===================== MID ===================== -->
+  <details class="qa" data-level="mid" data-id="q13"><summary><span class="tag mid">Mid</span><span class="q">How does OnPush change detection work?</span></summary><div class="body"><div class="ans">
+    An OnPush component is checked only when: an input reference changes, an event fires in its template, a signal it reads changes, an <code>async</code> pipe emits, or <code>markForCheck()</code> is called. Mutating an object without changing its reference will not update the view.
+  </div><div class="ar">883 من 1,228 component عندنا OnPush. لو عملت <code>array.push</code> على signal من غير <code>update(prev =&gt; [...prev, x])</code>، الـ view مش هيتحدّث.</div></div></details>
+
+  <details class="qa" data-level="mid" data-id="q14"><summary><span class="tag mid">Mid</span><span class="q">What changes when an app goes zoneless?</span></summary><div class="body"><div class="ans">
+    Without zone.js, Angular no longer runs change detection after every <code>setTimeout</code>, promise or DOM event automatically. Updates are scheduled by signals, template events, <code>markForCheck</code>, <code>async</code> pipe. Code that updates plain fields inside a <code>setTimeout</code> or third-party callback will not refresh the view — use signals. Benefits: smaller bundle, fewer checks, better performance and stack traces.
+  </div><div class="ar">عشان كده <code>GlobalService.showSnackbar</code> بيعمل <code>detectChanges()</code> يدوي، وده تحايل. وفي حوالي 100 <code>setTimeout</code> في المشروع، كتير منهم workarounds لنفس السبب.</div></div></details>
+
+  <details class="qa" data-level="mid" data-id="q15"><summary><span class="tag mid">Mid</span><span class="q">switchMap vs mergeMap vs concatMap vs exhaustMap — give a use case for each.</span></summary><div class="body"><div class="ans">
+    <ul>
+      <li><b>switchMap</b>: cancel the previous inner request — search/typeahead, pagination.</li>
+      <li><b>mergeMap</b>: run in parallel — independent uploads (use the concurrency argument to limit).</li>
+      <li><b>concatMap</b>: queue in order — sequential saves that must not overlap.</li>
+      <li><b>exhaustMap</b>: ignore new triggers while busy — Save button, login.</li>
+    </ul>
+  </div><div class="ar"><code>CustomDataSource</code> بيستخدم <code>switchMap</code> للصفحات، و<code>document-folders</code> بيستخدم <code>exhaustMap</code> ضد الضغط المزدوج، والتقارير بتستخدم <code>mergeMap(load, 6)</code> عشان تحمّل 6 مرفقات بس في نفس الوقت.</div></div></details>
+
+  <details class="qa" data-level="mid" data-id="q16"><summary><span class="tag mid">Mid</span><span class="q">How do you avoid memory leaks from subscriptions?</span></summary><div class="body"><div class="ans">
+    Prefer no manual subscription (<code>async</code> pipe, <code>toSignal</code>). Otherwise use <code>takeUntilDestroyed(destroyRef)</code>, or <code>take(1)</code> for one-shot streams. HTTP completes by itself, but should still be cancelled when the component is destroyed so callbacks don't run on a dead view. Also clean up timers and DOM listeners (<code>DestroyRef.onDestroy</code> / effect <code>onCleanup</code>).
+  </div><div class="ar">الـ wrappers في <code>GlobalService</code> بتطلب <code>DestroyRef</code> إجباري، فكل request بيتلغي لوحده لما الـ component يتقفل. في 1,064 <code>takeUntilDestroyed</code> قصاد 19 <code>ngOnDestroy</code>.</div></div></details>
+
+  <details class="qa" data-level="mid" data-id="q17"><summary><span class="tag mid">Mid</span><span class="q">share() vs shareReplay() — what is the difference?</span></summary><div class="body"><div class="ans">
+    Both multicast one source to many subscribers. <code>share()</code> does not replay: a late subscriber only gets future values, and the source resets when all unsubscribe. <code>shareReplay({bufferSize: 1, refCount})</code> replays the last value to late subscribers — effectively a cache. With <code>refCount: false</code> the source stays alive even with zero subscribers.
+  </div><div class="ar">الـ dedupe interceptor بيستخدم <code>share()</code> لأنه مش cache، والـ entry بيتمسح أول ما الرد يوصل. أما <code>getByIdShared()</code> في الاستخراجات فبيستخدم <code>shareReplay</code> مع TTL 10 ثواني كـ cache حقيقي.</div></div></details>
+
+  <details class="qa" data-level="mid" data-id="q18"><summary><span class="tag mid">Mid</span><span class="q">What is HttpContextToken and why use it?</span></summary><div class="body"><div class="ans">
+    It lets a caller attach typed metadata to a single request that interceptors can read, without polluting headers or URLs. Example: skip the global error toast for one call, or mark a request as cacheable.
+  </div><div class="ar"><code>ERROR_HANDLING</code> (AUTO / BACKEND_MESSAGE / SILENT) و<code>SCREEN_CODE</code> لتغيير الـ screen code لـ request واحد بس.</div></div></details>
+
+  <details class="qa" data-level="mid" data-id="q19"><summary><span class="tag mid">Mid</span><span class="q">In what order do interceptors run?</span></summary><div class="body"><div class="ans">
+    Requests go through interceptors in the order they are provided; responses come back in reverse order. With <code>provideHttpClient(withInterceptorsFromDi(), withInterceptors([...]))</code>, the DI interceptors listed first run first. Order matters: e.g. the auth header must be added before a dedupe key is computed from headers.
+  </div><div class="ar">عندنا <code>TokenInterceptor</code> الأول وبعدين الـ functional. والـ dedupe آخر واحد، فالـ key بتاعه بيشمل الـ token و<code>X-PPO-SCREEN-CODE</code>، وكده requests مستخدمين أو شاشات مختلفة مش بتتدمج مع بعض.</div></div></details>
+
+  <details class="qa" data-level="mid" data-id="q20"><summary><span class="tag mid">Mid</span><span class="q">How do you handle token refresh when many requests fail with 401 at the same time?</span></summary><div class="body"><div class="ans">
+    Use a single-flight refresh: the first 401 sets an <code>isRefreshing</code> flag and starts the refresh; other requests wait on a <code>BehaviorSubject</code> (<code>filter(t =&gt; t !== null), take(1)</code>) and retry with the new token. On failure, log out and complete/error the waiters so they don't hang.
+  </div><div class="ar">ده مطبّق في <code>TokenInterceptor</code>. وفيه نقطة ضعف: لو الـ refresh فشل، الـ subject بيفضل <code>null</code>، فالـ requests اللي مستنية مش بتاخد قيمة، ومعتمدة إن الـ logout يحصل.</div></div></details>
+
+  <details class="qa" data-level="mid" data-id="q21"><summary><span class="tag mid">Mid</span><span class="q">How do you create a component dynamically at runtime?</span></summary><div class="body"><div class="ans">
+    Get a <code>ViewContainerRef</code> (e.g. <code>viewChild('host', { read: ViewContainerRef })</code>) and call <code>createComponent(Type, { injector })</code>, then pass inputs with <code>componentRef.setInput('name', value)</code> (works with signal inputs and triggers change detection). Destroy it with <code>componentRef.destroy()</code> or <code>vcr.clear()</code>.
+  </div><div class="ar">الـ Sidenav كله شغال كده: <code>DashboardComponent</code> بيعمل <code>createComponent</code> و<code>setInput('data', ...)</code>.</div></div></details>
+
+  <details class="qa" data-level="mid" data-id="q22"><summary><span class="tag mid">Mid</span><span class="q">What is a RouteReuseStrategy and when would you write one?</span></summary><div class="body"><div class="ans">
+    It decides whether the router destroys a component on navigation or detaches and keeps it (<code>shouldDetach</code>, <code>store</code>, <code>shouldAttach</code>, <code>retrieve</code>). Useful to keep complex search screens alive when the user goes to a detail page and back. Risks: memory leaks and stale or wrong-user data — so limit what you keep and destroy it when not reused.
+  </div><div class="ar"><code>KeepAliveOnBackRouteReuseStrategy</code>: بيرجّع الصفحة بس مع Back في المتصفح، ولنفس المستخدم، وجوه نفس القسم.</div></div></details>
+
+  <details class="qa" data-level="mid" data-id="q23"><summary><span class="tag mid">Mid</span><span class="q">What is ControlValueAccessor?</span></summary><div class="body"><div class="ans">
+    The interface (<code>writeValue</code>, <code>registerOnChange</code>, <code>registerOnTouched</code>, <code>setDisabledState</code>) that lets a custom component work with <code>formControlName</code>/<code>ngModel</code> like a native input. Provided via <code>NG_VALUE_ACCESSOR</code>.
+  </div><div class="ar">أمثلة: <code>file-upload.component.ts</code> و<code>preamble-text-editor</code> والـ rich text editor.</div></div></details>
+
+  <details class="qa" data-level="mid" data-id="q24"><summary><span class="tag mid">Mid</span><span class="q">Why is [disabled]="cond" on a reactive form control a problem?</span></summary><div class="body"><div class="ans">
+    With reactive forms the <code>FormControl</code> owns its disabled state. A <code>[disabled]</code> binding fights with it: Angular warns, and the control's own status wins the next time it changes, so the field can become editable again. Use <code>control.disable()</code>/<code>enable()</code> in TypeScript, often with <code>{ emitEvent: false }</code>.
+  </div><div class="ar">ده بالظبط bug تيكت #85184 في الصادر والوارد: النيابة بس اللي فضلت مقفولة، والحل كان <code>disable()</code> على قائمة <code>EDIT_LOCKED_CONTROLS</code>.</div></div></details>
+
+  <details class="qa" data-level="mid" data-id="q25"><summary><span class="tag mid">Mid</span><span class="q">What does { emitEvent: false } do and when is it necessary?</span></summary><div class="body"><div class="ans">
+    It updates value/validity without firing <code>valueChanges</code>/<code>statusChanges</code>. Needed to avoid feedback loops (A's change updates B, B's change updates A) and to avoid triggering listeners when patching programmatically.
+  </div><div class="ar">تيكت #92881: "Maximum call stack size exceeded" اتحل بـ <code>updateValueAndValidity({ emitEvent: false })</code>، لأن تغيير validator مش تغيير قيمة.</div></div></details>
+
+  <details class="qa" data-level="mid" data-id="q26"><summary><span class="tag mid">Mid</span><span class="q">What are linkedSignal and rxResource?</span></summary><div class="body"><div class="ans">
+    <b>linkedSignal</b>: a writable signal that resets from a source whenever the source changes — local editable state derived from an input. <b>rxResource</b>: declarative async loading driven by a <code>request</code> signal; it cancels the previous load and exposes <code>value</code>, <code>isLoading</code>, <code>error</code> as signals.
+  </div><div class="ar">في المشروع: 61 <code>linkedSignal</code> (مثلاً <code>displayedColumns</code>)، و14 <code>rxResource</code> (المكاتب الرقمية بتتحمّل حسب النوع المختار).</div></div></details>
+
+  <details class="qa" data-level="mid" data-id="q27"><summary><span class="tag mid">Mid</span><span class="q">How do you write a cross-field validator?</span></summary><div class="body"><div class="ans">
+    Put a <code>ValidatorFn</code> on the parent <code>FormGroup</code> that reads both controls and returns an error object on the group (e.g. <code>{ dateRange: true }</code>). Avoid calling <code>setErrors</code> on children from inside it, because it can be overwritten by the child's own validation.
+  </div><div class="ar"><code>date.range.validator.ts</code>، وفيه عيب إنه بيعمل <code>setErrors</code> على الـ child controls.</div></div></details>
+
+  <details class="qa" data-level="mid" data-id="q28"><summary><span class="tag mid">Mid</span><span class="q">How do you enforce permissions in an Angular app?</span></summary><div class="body"><div class="ans">
+    Three UI layers — route guards (<code>CanMatch</code>), template directives (<code>*hasRole</code>), and service checks in code — plus the backend as the real security boundary. The frontend only improves UX; every API must check authorization on the server.
+  </div><div class="ar"><code>roleGuard</code> + <code>*hasRole</code> + <code>RolesService.hasPermission()</code>.</div></div></details>
+
+  <details class="qa" data-level="mid" data-id="q29"><summary><span class="tag mid">Mid</span><span class="q">How do you prevent double submission of a form?</span></summary><div class="body"><div class="ans">
+    UI: an <code>isSaving</code> flag with an early return in <code>save()</code>, a disabled button with a spinner, and <code>finalize()</code> to reset on success and error. Stream: <code>exhaustMap</code> on a click subject. Backend: an idempotency key or a unique constraint — the only real guarantee.
+  </div><div class="ar">#65253 (المسلسل كان بيزيد مع كل ضغطة) و#97083 (spinner وguard في عشرات الفورمز).</div></div></details>
+
+  <details class="qa" data-level="mid" data-id="q30"><summary><span class="tag mid">Mid</span><span class="q">What is an InjectionToken and why give it a factory?</span></summary><div class="body"><div class="ans">
+    A DI key for values that are not classes (configs, functions, interfaces). A factory with <code>providedIn: 'root'</code> gives it a default value, so no provider is needed in production, while tests can override it easily.
+  </div><div class="ar"><code>DOCUMENT_PRINTER_SDK_LOADER</code> بيحمّل SDK الطابعة، وفي الاختبارات بيتبدّل بـ fake.</div></div></details>
+
+  <!-- ===================== SENIOR ===================== -->
+  <details class="qa" data-level="sr" data-id="q31"><summary><span class="tag sr">Senior</span><span class="q">How would you structure a monorepo with several apps and a shared library?</span></summary><div class="body"><div class="ans">
+    Define clear layers (app → feature → shared UI → shared data-access → util) and enforce boundaries with lint rules (e.g. Nx module boundaries). Expose a small public API per library. Decide between source aliases (fast, no build, but leaky) and built libraries (versioned, strict boundaries, slower). Keep app-specific code out of shared.
+  </div><div class="ar">عندنا path aliases على الـ source. ده سريع، بس أي حد يقدر يستورد أي ملف جوه shared، وفي mock data (1,986 سطر) جوه المكتبة نفسها.</div></div></details>
+
+  <details class="qa" data-level="sr" data-id="q32"><summary><span class="tag sr">Senior</span><span class="q">How do you let a library call app-specific behavior without depending on the app?</span></summary><div class="body"><div class="ans">
+    Dependency Inversion: the library defines an abstract class (or InjectionToken) as a port; the host app provides the implementation. Inject it optionally so the library degrades gracefully. Abstract classes work as DI tokens; interfaces don't (erased at runtime).
+  </div><div class="ar"><code>CaseDetailsViewer</code> (abstract) ← <code>PortalCaseDetailsViewer</code> في البوابة، و<code>inject(CaseDetailsViewer, { optional: true })</code>.</div></div></details>
+
+  <details class="qa" data-level="sr" data-id="q33"><summary><span class="tag sr">Senior</span><span class="q">A Facade service has grown to 500+ lines. How do you refactor it safely?</span></summary><div class="body"><div class="ans">
+    Identify responsibilities (notifications, dialogs, side panel, HTTP, polling). Extract each into its own service, keep the old facade delegating to them so call sites don't break, add tests around the extracted parts, then migrate callers gradually and finally deprecate the old methods (Strangler pattern).
+  </div><div class="ar"><code>GlobalService</code> هو المثال: الأفضل يتقسم لـ <code>NotificationService</code> و<code>SidePanelService</code> و<code>ApiClient</code>، مع الإبقاء على الـ facade مؤقتاً.</div></div></details>
+
+  <details class="qa" data-level="sr" data-id="q34"><summary><span class="tag sr">Senior</span><span class="q">What is wrong with one giant API-URL registry, and what would you do instead?</span></summary><div class="body"><div class="ans">
+    It rebuilds every URL on every call, params are untyped (<code>Record&lt;string, any&gt;</code>), unused params become "undefined" in URLs silently, and every feature depends on one 1,000+ line file (merge conflicts). Better: typed per-domain API services or functions (<code>mailRecordApi.update(id: number, body: MailRecordRequest)</code>), co-located with the feature.
+  </div><div class="ar"><code>APIs()</code> فيه حوالي 880 URL، واتنادى حوالي 3,134 مرة.</div></div></details>
+
+  <details class="qa" data-level="sr" data-id="q35"><summary><span class="tag sr">Senior</span><span class="q">Inheritance (Template Method) vs composition in Angular — which do you prefer?</span></summary><div class="body"><div class="ans">
+    Template Method works for a fixed algorithm with small hooks (a data source with an <code>adaptPage</code> hook). But deep component hierarchies hide dependencies (field <code>inject()</code> in base classes), make change risky and are hard to test. In Angular, prefer composition: services, directives, inputs and host directives. Use inheritance sparingly and keep it shallow.
+  </div><div class="ar"><code>CustomDataSource</code> استخدام معقول، أما <code>AbstractReportPage</code> فبيعمل inject لأكتر من 8 services، وكل subclass بيورثهم.</div></div></details>
+
+  <details class="qa" data-level="sr" data-id="q36"><summary><span class="tag sr">Senior</span><span class="q">A shared component is used by 6 screens and one screen needs different behavior. What do you do?</span></summary><div class="body"><div class="ans">
+    First check if it's really a different requirement or a bug in all screens. If only one screen differs, add an opt-in input with a safe default so other screens are untouched (Open/Closed). If flags keep piling up, switch to a strategy object or split into smaller composable components. Always check every consumer before changing shared code.
+  </div><div class="ar">ده اللي عملناه في <code>allowDuplicateFeeItems</code>: القيمة الافتراضية <code>false</code>، و<code>true</code> في رسوم الاستخراجات بس، لأن رسوم القضايا عليها تيكت (#96669) طالب الفحص ده.</div></div></details>
+
+  <details class="qa" data-level="sr" data-id="q37"><summary><span class="tag sr">Senior</span><span class="q">Request deduplication vs caching — what is the difference and the risks?</span></summary><div class="body"><div class="ans">
+    Dedup collapses identical requests that are in flight at the same time; nothing is kept afterwards, so data is never stale. Caching keeps the response for later and needs invalidation (TTL, after writes, max size), must not cache errors, and must include user/role in the key. In both cases give each consumer its own copy (<code>structuredClone</code>) so one mutation can't corrupt others.
+  </div><div class="ar">الاتنين موجودين: <code>inFlightGetDedupeInterceptor</code> (dedupe)، و<code>getByIdShared()</code> (cache بـ TTL 10 ثواني، وأقصى 5 entries، والـ errors مش بتتخزن، و<code>maxAgeMs = 0</code> بعد أي save).</div></div></details>
+
+  <details class="qa" data-level="sr" data-id="q38"><summary><span class="tag sr">Senior</span><span class="q">How would you design centralized error handling?</span></summary><div class="body"><div class="ans">
+    One interceptor maps backend error codes to translated messages, with per-request override (HttpContextToken: auto / backend message / silent). Always rethrow so callers can still reset state (spinners). Handle special cases: blob responses (error body is a Blob), auth errors, and network errors. Don't swallow errors into <code>null</code> silently.
+  </div><div class="ar"><code>TokenInterceptor</code> + <code>ERROR_HANDLING</code>. ومشكلة الـ Blob اتحلت في #92788 بـ <code>error.error.text()</code> وبعدين <code>JSON.parse</code>.</div></div></details>
+
+  <details class="qa" data-level="sr" data-id="q39"><summary><span class="tag sr">Senior</span><span class="q">The project has ~3% test files. Where would you start testing?</span></summary><div class="body"><div class="ans">
+    Highest value per effort first: pure utils and validators, then interceptors and guards (shared by every screen), then services with logic, then critical flows (save, payment, permissions) with component tests. Add tests with every bug fix (regression), turn off <code>skipTests</code> in schematics, and set a coverage gate on new code only.
+  </div><div class="ar">73 spec بس، و<code>ppo-family-settings</code> مفيهوش ولا واحد، مع إن <code>test:coverage</code> شغّال عليه هو.</div></div></details>
+
+  <details class="qa" data-level="sr" data-id="q40"><summary><span class="tag sr">Senior</span><span class="q">How would you split a 5,000-line component?</span></summary><div class="body"><div class="ans">
+    Map its responsibilities (data loading, state, forms, dialogs, sections of the template). Move data access and state into a feature service/facade with signals, split the template into presentational child components with inputs/outputs, extract pure helpers into utils, and add tests before moving logic. Do it incrementally behind the same public behavior.
+  </div><div class="ar"><code>request-details.ts</code> فيه 5,550 سطر TS و2,709 سطر HTML.</div></div></details>
+
+  <details class="qa" data-level="sr" data-id="q41"><summary><span class="tag sr">Senior</span><span class="q">Would you add NgRx (or a store library) to this project?</span></summary><div class="body"><div class="ans">
+    Not by default. Signals in root services already cover most shared state with less boilerplate. I'd consider a store (NgRx SignalStore, for example) if many features share and mutate the same complex state, or if we need devtools/time travel, strict unidirectional flow or optimistic updates. Decide per feature, not globally.
+  </div><div class="ar">المشروع شغال بـ signals في services زي <code>RolesService</code> و<code>TableStateStore</code>، ومفيش NgRx.</div></div></details>
+
+  <details class="qa" data-level="sr" data-id="q42"><summary><span class="tag sr">Senior</span><span class="q">What frontend security issues would you look for?</span></summary><div class="body"><div class="ans">
+    Tokens in storage (XSS exposure), "encoding" mistaken for encryption, permissions only enforced in UI, <code>bypassSecurityTrust*</code>/<code>innerHTML</code> usage, <code>window.open</code> without <code>noopener</code>, leaking data between users (cached pages, stores not cleared on logout), and secrets in environment files.
+  </div><div class="ar"><code>StorageService</code> بيستخدم base64 مش تشفير. و<code>KeepAliveOnBack</code> بيتأكد إن الصفحة المحفوظة لنفس المستخدم. وفي <code>pdf-tab.util</code> بيتعمل <code>opener = null</code>.</div></div></details>
+
+  <details class="qa" data-level="sr" data-id="q43"><summary><span class="tag sr">Senior</span><span class="q">A page loads 40 attachments and freezes until all finish. How do you fix it?</span></summary><div class="body"><div class="ans">
+    Replace <code>forkJoin</code> (all at once, nothing until the last) with <code>from(items).pipe(mergeMap(load, N))</code> to bound concurrency, keep order with index slots, and update a signal after each item for progressive rendering. Consider <code>@defer</code>/virtual scroll for heavy views.
+  </div><div class="ar">#96792: <code>mergeMap(..., 6)</code> في <code>report-scanned-documents</code>.</div></div></details>
+
+  <details class="qa" data-level="sr" data-id="q44"><summary><span class="tag sr">Senior</span><span class="q">What is wrong with a guard that navigates and then returns true?</span></summary><div class="body"><div class="ans">
+    The guard says "allow", so the protected route may activate briefly and run its resolvers/components before the redirect wins — a race and a possible data leak. Return a <code>UrlTree</code> (<code>router.createUrlTree([...])</code>) or a <code>RedirectCommand</code> so the router cancels the navigation and redirects atomically.
+  </div><div class="ar"><code>authGuard</code> و<code>otpGuard</code> في <code>shared/src/lib/guards/auth.guard.ts</code>.</div></div></details>
+
+  <details class="qa" data-level="sr" data-id="q45"><summary><span class="tag sr">Senior</span><span class="q">What is special about building an Arabic RTL enterprise app?</span></summary><div class="body"><div class="ans">
+    <code>dir="rtl"</code> and logical CSS properties (<code>margin-inline-start</code>), mixed-direction text (isolate LTR codes/numbers), Arabic-Indic vs Latin digits on input and display, locale-aware dates (Gregorian and Hijri), and search normalization (أ/إ/آ → ا, ة → ه, ى → ي, strip tashkeel). Decide where normalization lives: client filter vs DB collation.
+  </div><div class="ar"><code>provideAppLocale()</code> و<code>DomDigitTransformService</code> و<code>HijriDatePipe</code> و<code>arabic-search.util.ts</code> (#96158).</div></div></details>
+</section>
+<section id="scenarios">
+  <h2>Technical Scenarios <span class="en">"This happened — what would you do?"</span></h2>
+  <p class="lead">كل سيناريو هنا حصل فعلاً في المشروع، ومعاه رقم الـ commit أو التيكت. السيناريو ماشي بالترتيب ده: <b>المشكلة ← تسأل إيه الأول ← التحليل ← الحل ← البدائل ← سؤال المتابعة</b>.</p>
+  <div class="toolbar" data-scope="scenarios">
+    <input type="search" placeholder="ابحث في السيناريوهات… (race, cache, form, popup)" aria-label="Search scenarios">
+    <button data-level="all" class="on">الكل</button>
+    <button data-level="mid">Mid</button>
+    <button data-level="sr">Senior</button>
+    <button data-action="todo">اللي لسه</button>
+    <button data-action="expand">فتح الكل</button>
+  </div>
+
+  <details class="qa scn" data-level="mid" data-id="s01"><summary><span class="tag mid">Mid</span><span class="q">Users click "Save" twice and the serial number is consumed twice.</span></summary><div class="body"><div class="ans">
+    <h4>Clarify first</h4> Does it happen on slow network only? Is it the button, the Enter key, or both? Does the backend create two records or only burn a number?
+    <h4>Analysis</h4> No in-flight state: the button stays enabled and <code>save()</code> is re-entrant, so each click sends a POST and the backend takes a new serial each time.
+    <h4>Solution</h4>
+<pre><code>save(): void {
+  if (this.isSaving()) return;              // guard (covers Enter key too)
+  this.isSaving.set(true);
+  request$.pipe(finalize(() =&gt; this.isSaving.set(false))).subscribe(...);
+}
+// &lt;button [disabled]="isSaving()"&gt; @if (isSaving()) { &lt;mat-spinner diameter="20"/&gt; }</code></pre>
+    <h4>Alternatives</h4> <code>exhaustMap</code> on a click Subject; a reusable submit-guard directive. The real guarantee is on the backend: an idempotency key or a unique constraint.
+    <h4>Follow-up</h4> "You fixed this in 50 forms one by one — how would you centralize it?"
+  </div><div class="ar">commit <code>c977bc954</code> (#65253)، وسلسلة #97083. الـ disabled button لوحده مش كفاية، لأن Enter أو submit من الكود ممكن يبعتوا تاني.</div></div></details>
+
+  <details class="qa scn" data-level="mid" data-id="s02"><summary><span class="tag mid">Mid</span><span class="q">The Save button does nothing when clicked. No error in the console.</span></summary><div class="body"><div class="ans">
+    <h4>Clarify first</h4> Is the button inside the <code>&lt;form&gt;</code>? Is there a network request at all? Is the form invalid with hidden errors?
+    <h4>Analysis</h4> <code>type="submit"</code> only submits its enclosing form. The button was rendered in the side-panel footer, outside the form.
+    <h4>Solution</h4> Use <code>type="button" (click)="submitForm()"</code>, or keep <code>type="submit"</code> and link it with <code>form="form-id"</code>.
+<pre><code>&lt;form id="outgoing-incoming-form" (ngSubmit)="save()"&gt;...&lt;/form&gt;
+&lt;button type="submit" form="outgoing-incoming-form"&gt;حفظ&lt;/button&gt;</code></pre>
+    <h4>Follow-up</h4> "Why might an invalid form look like 'nothing happens'?" — <code>markAllAsTouched()</code> is needed to show errors.
+  </div><div class="ar">commit <code>60b93ca7f</code> (#96630). وشاشة الصادر والوارد بتستخدم <code>form="..."</code> للسبب ده بالظبط.</div></div></details>
+
+  <details class="qa scn" data-level="mid" data-id="s03"><summary><span class="tag mid">Mid</span><span class="q">In edit mode, only one of four "locked" fields stays disabled; the others become editable.</span></summary><div class="body"><div class="ans">
+    <h4>Analysis</h4> The fields used <code>[disabled]="isEditMode()"</code> next to a reactive form control. The FormControl owns the disabled state, so its own status wins on the next status change.
+    <h4>Solution</h4>
+<pre><code>const EDIT_LOCKED_CONTROLS = ['prosecutionId', 'luCaseTypeId', 'mailClassificationId', 'fileDate'] as const;
+for (const name of EDIT_LOCKED_CONTROLS) this.form.get(name)?.disable({ emitEvent: false });
+// build the body from each control's .value (form.value drops disabled controls)</code></pre>
+    <h4>Follow-up</h4> "QC now says they need to edit those fields. What do you do?" — It's a requirement conflict: ask the BA, and check that the backend regenerates the serial number.
+  </div><div class="ar">commit <code>7c76ac467</code> (#85184)، وبعده تيكت QC طالب العكس، وده اتناقش في نفس الشغل.</div></div></details>
+
+  <details class="qa scn" data-level="sr" data-id="s04"><summary><span class="tag sr">Senior</span><span class="q">A settings screen crashes with "Maximum call stack size exceeded".</span></summary><div class="body"><div class="ans">
+    <h4>Clarify first</h4> When exactly? On load or on changing a specific field? Look at the stack trace for repeating frames.
+    <h4>Analysis</h4> In a config-driven form, field A filters on B's <code>valueChanges</code> and B's visibility watches A. Re-applying validators called <code>updateValueAndValidity()</code>, which emits <code>valueChanges</code>, so the two fields kept triggering each other.
+    <h4>Solution</h4>
+<pre><code>control.updateValueAndValidity(field.silentValidation ? { emitEvent: false } : undefined);
+// "a validator change is not a value change"</code></pre>
+    <h4>Alternatives</h4> <code>distinctUntilChanged()</code> on the listeners; derive visibility with <code>computed</code> from <code>toSignal(valueChanges)</code>.
+    <h4>Follow-up</h4> "How do you test it?" — a spec that builds the config and changes the field once (added in <code>service.config.spec.ts</code>).
+  </div><div class="ar">commit <code>bec4ebdef</code> (#92881).</div></div></details>
+
+  <details class="qa scn" data-level="mid" data-id="s05"><summary><span class="tag mid">Mid</span><span class="q">Search results sometimes show data for an older search.</span></summary><div class="body"><div class="ans">
+    <h4>Analysis</h4> Out-of-order responses: a slow earlier request arrives after a newer one and overwrites the table.
+    <h4>Solution</h4> Only the latest request may win: <code>switchMap</code>, or unsubscribe the previous subscription manually. Also disable Search while loading.
+<pre><code>this.#searchSub?.unsubscribe();
+this.dataSource.isLoadingResults.set(true);
+this.#searchSub = this.#globalService.httpPost(...).subscribe(...);</code></pre>
+    <h4>Follow-up</h4> "Which operator for search, which for save, which for a queue?" — switchMap / exhaustMap / concatMap.
+  </div><div class="ar">commit <code>6b00a2f98</code> (#79644). و<code>CustomDataSource</code> بيستخدم <code>switchMap</code> لنفس السبب.</div></div></details>
+
+  <details class="qa scn" data-level="sr" data-id="s06"><summary><span class="tag sr">Senior</span><span class="q">The same lookup API is called 8 times when a page opens.</span></summary><div class="body"><div class="ans">
+    <h4>Clarify first</h4> Are they at the same moment (shell + page + table rows) or spread over time? Same headers (user/screen code)?
+    <h4>Analysis</h4> Many independent components request the same data in parallel.
+    <h4>Solution</h4> A dedupe interceptor: identical in-flight GETs share one request; the entry is removed in <code>finalize</code> so nothing is cached; each subscriber gets <code>structuredClone</code> of the body.
+    <h4>Alternatives</h4> A shared service with <code>shareReplay</code> + TTL for data that is truly reusable; load lookups once at a higher level.
+    <h4>Follow-up</h4> "Why include headers in the key?" — different users or screen codes may get different data.
+  </div><div class="ar">commits <code>a8c27061d</code> و<code>7177ce6c1</code> (#79658): <code>in-flight-get-dedupe.interceptor.ts</code>.</div></div></details>
+
+  <details class="qa scn" data-level="sr" data-id="s07"><summary><span class="tag sr">Senior</span><span class="q">A wizard fetches the same record 3–5 times while the user moves between steps.</span></summary><div class="body"><div class="ans">
+    <h4>Solution</h4> A small cache in the API service: <code>shareReplay({ bufferSize: 1, refCount: false })</code>, TTL of 10s, max 5 entries (evict oldest), evict on error, clone per reader, and <code>maxAgeMs = 0</code> after a write for read-after-write consistency.
+<pre><code>res$: http.get(url).pipe(
+  catchError(err =&gt; { this.#cache.delete(id); return throwError(() =&gt; err); }),
+  shareReplay({ bufferSize: 1, refCount: false }))</code></pre>
+    <h4>Follow-up</h4> "What are the two hard things in computer science?" — cache invalidation is one of them: TTL, invalidate on write, never cache errors.
+  </div><div class="ar">commit <code>19ec7a82a</code> (#79658): <code>extraction-request-api.service.ts</code>.</div></div></details>
+
+  <details class="qa scn" data-level="sr" data-id="s08"><summary><span class="tag sr">Senior</span><span class="q">When the token expires, 5 parallel requests each trigger their own refresh.</span></summary><div class="body"><div class="ans">
+    <h4>Analysis</h4> Token refresh stampede: no shared refresh state.
+    <h4>Solution</h4> Single-flight: keep one shared refresh observable and give it to every caller until it finishes.
+<pre><code>fresh(): Observable&lt;string | null&gt; {
+  if (!this.#refreshing) {
+    this.#refreshing = this.#refresh().pipe(
+      finalize(() =&gt; (this.#refreshing = null)),
+      shareReplay({ bufferSize: 1, refCount: false }));
+  }
+  return this.#refreshing;
+}</code></pre>
+    <h4>Follow-up</h4> "What happens to waiting requests if the refresh fails?" — they must error out (and the user is logged out), not hang forever.
+  </div><div class="ar">commit <code>503d93435</code> (#91486)، ونفس الفكرة في <code>TokenInterceptor</code> بـ <code>BehaviorSubject</code>.</div></div></details>
+
+  <details class="qa scn" data-level="mid" data-id="s09"><summary><span class="tag mid">Mid</span><span class="q">One section of a page shows empty dropdowns, but the same API works on another page.</span></summary><div class="body"><div class="ans">
+    <h4>Clarify first</h4> Compare the two requests in the Network tab — URL, params and headers.
+    <h4>Analysis</h4> The interceptor always sent the page's screen code header, and the backend scopes lookups by the role that owns that code. This section works under a different permission.
+    <h4>Solution</h4> Per-request override with <code>HttpContextToken</code>:
+<pre><code>export const SCREEN_CODE = new HttpContextToken&lt;string | null&gt;(() =&gt; null);
+http.get(url, { context: withScreenCode('EXTRACTION_REQUEST') });
+// interceptor: req.context.get(SCREEN_CODE) ?? screenCodeService.current()</code></pre>
+  </div><div class="ar">commits <code>507fa7cb3</code> و<code>4916e69cd</code> (#97056).</div></div></details>
+
+  <details class="qa scn" data-level="mid" data-id="s10"><summary><span class="tag mid">Mid</span><span class="q">Printing fails with "too many rows" but the user sees no message.</span></summary><div class="body"><div class="ans">
+    <h4>Analysis</h4> The request uses <code>responseType: 'blob'</code>, so the error body is also a Blob. The global error handler can't read JSON from it.
+    <h4>Solution</h4>
+<pre><code>if (error?.error instanceof Blob) {
+  error.error.text().then(text =&gt; {
+    const body = JSON.parse(text);
+    if (Number(body?.errorCode) === 5010) this.#globalService.showSnackbar(body.errorMsg, ERROR);
+  });
+}</code></pre>
+  </div><div class="ar">commit <code>b8b8dabb7</code> (#92788): <code>export.service.ts</code>.</div></div></details>
+
+  <details class="qa scn" data-level="sr" data-id="s11"><summary><span class="tag sr">Senior</span><span class="q">Slow PDF reports never open; fast ones do.</span></summary><div class="body"><div class="ans">
+    <h4>Analysis</h4> <code>window.open()</code> ran after the HTTP response, outside the user-gesture window, so the popup blocker killed it. Fast reports finished in time.
+    <h4>Solution</h4> Open a placeholder tab synchronously in the click handler, then set its location to the blob URL when it arrives. Close it on failure. Revoke the blob URL only after the tab closes, and fall back to a download if the popup is blocked.
+<pre><code>const tab = openPendingPdfTab();          // synchronous, inside the click
+http.post(...).pipe(finalize(() =&gt; { if (!shown) closePendingPdfTab(tab); }))
+tab.location.href = URL.createObjectURL(blob);</code></pre>
+    <h4>Follow-up</h4> "Why not revoke the URL immediately?" — the viewer's download button still needs it.
+  </div><div class="ar">commit <code>53e2f13ff</code> (#92788): <code>pdf-tab.util.ts</code>.</div></div></details>
+
+  <details class="qa scn" data-level="sr" data-id="s12"><summary><span class="tag sr">Senior</span><span class="q">User opens a result, presses Back, and all search criteria are gone.</span></summary><div class="body"><div class="ans">
+    <h4>Clarify first</h4> Is restoring the form values enough, or do cascading dropdowns clear dependent fields when re-patched?
+    <h4>Analysis</h4> Re-patching saved values didn't work because async cascading lookups reset dependent fields.
+    <h4>Solution</h4> A custom <code>RouteReuseStrategy</code> keeps opted-in pages alive (<code>data.keepAliveOnBack</code>) and reattaches only on browser back, within the same parent and for the same user; otherwise it destroys the stored component.
+    <h4>Alternatives</h4> A state store (<code>TableStateStore</code>), or query params in the URL — shareable and survives refresh.
+    <h4>Follow-up</h4> "Risks?" — memory leaks from detached views, and showing user A's page to user B.
+  </div><div class="ar">commit <code>0a76f4f4a</code> (#80312): <code>keep-alive-on-back.route-reuse-strategy.ts</code>.</div></div></details>
+
+  <details class="qa scn" data-level="sr" data-id="s13"><summary><span class="tag sr">Senior</span><span class="q">A report with many scanned attachments shows nothing until all of them load.</span></summary><div class="body"><div class="ans">
+    <h4>Solution</h4> Bounded concurrency + progressive rendering:
+<pre><code>const slots = refs.map(() =&gt; []);
+from(refs).pipe(
+  mergeMap((ref, i) =&gt; this.#loadScan(ref).pipe(map(scan =&gt; ({ i, scan }))), 6),
+  map(({ i, scan }) =&gt; { slots[i] = scan; return slots.flat(); }),   // keep order
+  tap(docs =&gt; this.scannedDocuments.set(docs)),                       // render progressively
+  last());</code></pre>
+    <h4>Follow-up</h4> "Why not forkJoin?" — it fires everything at once and emits only at the end.
+  </div><div class="ar">commit <code>5fedf0479</code> (#96792).</div></div></details>
+
+  <details class="qa scn" data-level="sr" data-id="s14"><summary><span class="tag sr">Senior</span><span class="q">After saving, removed items are sent again as "added" on the next save.</span></summary><div class="body"><div class="ans">
+    <h4>Analysis</h4> The child copied its input into local editable state once (a <code>hasInitialized</code> flag in an effect), so it never re-seeded when the parent reloaded fresh server data. The parent also kept old diffs.
+    <h4>Solution</h4> Re-seed when the input reference changes, and reset diffs on every server reload.
+<pre><code>const list = this.initialCasePermissions();
+if (list === this.#seededFrom) return;
+this.#seededFrom = list;   // re-seed on new server data</code></pre>
+    <h4>Alternatives</h4> <code>linkedSignal({ source: input, computation: ... })</code> does exactly this.
+  </div><div class="ar">commit <code>8ebcbb5b2</code> (#75801).</div></div></details>
+
+  <details class="qa scn" data-level="mid" data-id="s15"><summary><span class="tag mid">Mid</span><span class="q">The "remaining amount" goes back to the original value after a page refresh.</span></summary><div class="body"><div class="ans">
+    <h4>Analysis</h4> The value was computed from a client-side payment-history array; refresh emptied it. The client was acting as the source of truth.
+    <h4>Solution</h4> Load the truth from the server when the form opens:
+<pre><code>forkJoin({ total: httpGet(totalUrl), history: httpGet(historyUrl, { page: 0, size: 10 }) })
+  .subscribe(({ total, history }) =&gt;
+    showSidenav(PaymentFormComponent, { remainingAmount: history.content?.[0]?.remainingAmount ?? total }));</code></pre>
+  </div><div class="ar">commit <code>992565d5b</code> (#72008). القاعدة: السيرفر هو مصدر الحقيقة.</div></div></details>
+
+  <details class="qa scn" data-level="mid" data-id="s16"><summary><span class="tag mid">Mid</span><span class="q">A one-day period (end date = start date) is rejected.</span></summary><div class="body"><div class="ans">
+    <h4>Analysis</h4> Full <code>Date</code> objects were compared (including time) with <code>&gt;=</code>, and the picker's minimum was start + 1 day.
+    <h4>Solution</h4> Compare date-only values and allow equality:
+<pre><code>new Date(end).setHours(0, 0, 0, 0) &lt; new Date(start).setHours(0, 0, 0, 0)  // error only if end is before start</code></pre>
+    <h4>Follow-up</h4> Timezones: send dates as <code>dd-MM-yyyy</code> strings or UTC, never as local midnight Date objects.
+  </div><div class="ar">commit <code>3a540370b</code> (#96762).</div></div></details>
+
+  <details class="qa scn" data-level="mid" data-id="s17"><summary><span class="tag mid">Mid</span><span class="q">Arabic search misses results: "مدرسة" doesn't match "مدرسه".</span></summary><div class="body"><div class="ans">
+    <h4>Solution</h4> Normalize both the term and the text before comparing:
+<pre><code>export const normalizeSearchText = (v) =&gt; toLatinDigits(v)
+  .replace(/[أإآٱ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه')
+  .replace(/[\u064B-\u065F\u0670\u0640]/g, '')     // tashkeel + tatweel
+  .replace(/\s+/g, ' ').trim().toLowerCase();</code></pre>
+    <h4>Follow-up</h4> "Client or server?" — Client works for small in-memory lists; for paged server search use DB collation or a normalized column.
+  </div><div class="ar">commit <code>4a312a172</code> (#96158): <code>arabic-search.util.ts</code>.</div></div></details>
+
+  <details class="qa scn" data-level="sr" data-id="s18"><summary><span class="tag sr">Senior</span><span class="q">After claiming a task, the page doesn't show the new actions until refresh; the console shows a 409.</span></summary><div class="body"><div class="ans">
+    <h4>Analysis</h4> A race between the frontend's "re-run checks" call and the backend's own background job after the claim — both write the same row, one gets 409 (unique constraint).
+    <h4>Solution</h4> Treat 409 as a signal to recover: poll until the job settles (no pending checks and two identical reads), then re-run only if still stale. Bound the attempts and cancel on destroy.
+    <h4>Follow-up</h4> "Polling vs SSE vs WebSocket?" — polling is simplest and fine for short bounded waits; push is better for long or frequent updates.
+  </div><div class="ar">commits <code>0ccdd0622</code> (#95504) و<code>ca97a8f48</code> (#93213).</div></div></details>
+
+  <details class="qa scn" data-level="sr" data-id="s19"><summary><span class="tag sr">Senior</span><span class="q">QC reports a bug, but the code shows the behavior was implemented on purpose in another ticket.</span></summary><div class="body"><div class="ans">
+    <h4>Approach</h4>
+    <ol>
+      <li>Find where the behavior comes from (<code>git log -S</code>, blame) and which ticket introduced it.</li>
+      <li>Check which layer owns the rule — frontend validation, backend constraint, or both.</li>
+      <li>Don't silently flip it: present both tickets to the BA and ask for one decision.</li>
+      <li>If it changes, scope it (only the affected screen), keep a safe default, and tell the backend if they must change too.</li>
+    </ol>
+  </div><div class="ar">ده اللي حصل مع "بيان مسجل من قبل" في رسوم الاستخراجات (قاعدة #96669)، ومع قفل حقول الصادر والوارد (#85184).</div></div></details>
+
+  <details class="qa scn" data-level="mid" data-id="s20"><summary><span class="tag mid">Mid</span><span class="q">A button is hidden for a user without permission, but the user can still do the action. How?</span></summary><div class="body"><div class="ans">
+    <h4>Analysis</h4> Hiding UI is not security. The user can call the API directly (DevTools, Postman), or reach the screen through another route without a guard.
+    <h4>Solution</h4> Enforce authorization on the backend for every endpoint, add <code>CanMatch</code> guards on routes, and keep <code>*hasRole</code> for UX only.
+  </div><div class="ar"><code>*hasRole</code> و<code>roleGuard</code> UX بس، والحماية الحقيقية لازم تبقى في الباك إند.</div></div></details>
+</section>
+
+<section id="path">
+  <h2>خطة التعلّم <span class="en">Suggested reading order</span></h2>
+  <p class="lead">افتح الملفات دي بالترتيب ده في VS Code. كل يوم ساعة، وفي أسبوعين تكون فاهم المشروع كويس.</p>
+  <table>
+    <tr><th>اليوم</th><th>اقرا</th><th>ركّز على</th></tr>
+    <tr><td class="num">1</td><td class="ltr"><code>angular.json</code>, <code>tsconfig.json</code>, <code>package.json</code></td><td>المشاريع والـ aliases والـ scripts</td></tr>
+    <tr><td class="num">2</td><td class="ltr"><code>ppo-customer-portal/src/app/app.config.ts</code>, <code>shared/utils/locale-provider.ts</code></td><td>الـ providers والـ zoneless والـ locale</td></tr>
+    <tr><td class="num">3</td><td class="ltr"><code>app.routes.ts</code>, <code>shared/guards/*</code>, <code>roles.service.ts</code>, <code>has-role.directive.ts</code></td><td>الـ lazy loading والصلاحيات</td></tr>
+    <tr><td class="num">4</td><td class="ltr"><code>shared/interceptors/*</code></td><td>Chain of Responsibility والـ token refresh والـ dedupe والـ HttpContext</td></tr>
+    <tr><td class="num">5</td><td class="ltr"><code>global.service.ts</code>, <code>_apis.service.ts</code></td><td>Facade وRegistry، وعيوبهم</td></tr>
+    <tr><td class="num">6</td><td class="ltr"><code>_sidenav-wrapper.service.ts</code>, <code>components/dashboard/dashboard.component.ts</code></td><td>Dynamic components والـ back stack</td></tr>
+    <tr><td class="num">7</td><td class="ltr"><code>utils/custom-data-source.util.ts</code>, <code>criteria-required-data-source.util.ts</code></td><td>Template Method و<code>switchMap</code> والـ signals</td></tr>
+    <tr><td class="num">8</td><td class="ltr"><code>outgoing-incoming/*</code> (form, view, table)</td><td>شاشة كاملة من أولها لآخرها: typed form وeffect وsave guard وCreateRecordFn</td></tr>
+    <tr><td class="num">9</td><td class="ltr"><code>fees/shared/case-fee-items-rule</code>, <code>select-search-field</code></td><td>components مشتركة بتتظبط بالـ inputs</td></tr>
+    <tr><td class="num">10</td><td class="ltr"><code>core/route-reuse/*</code>, <code>family-services/src/integration/*</code></td><td>Strategy وDependency Inversion</td></tr>
+    <tr><td class="num">11</td><td class="ltr"><code>view-report/abstract-report-page.base.ts</code></td><td>Template Method مع hooks، وعيوب الوراثة</td></tr>
+    <tr><td class="num">12</td><td class="ltr">الـ commits في قسم السيناريوهات (<code>git show &lt;hash&gt;</code>)</td><td>شوف الـ diff وإزاي اتحلت المشكلة</td></tr>
+    <tr><td class="num">13–14</td><td>أسئلة الإنترفيو</td><td>جاوب بصوت عالي بالإنجليزي، وعلّم ✓</td></tr>
+  </table>
+  <div class="note good"><b>نصيحة للإنترفيو:</b> متقولش "أنا أعرف الـ Facade pattern" وتسكت. قول: "عندنا <code>GlobalService</code> كـ facade قدام الـ snackbar والـ dialogs والـ HTTP، وده سهّل الاستخدام، بس كبر بزيادة، ولو هحسّنه كنت هقسّمه كذا." الإجابة اللي فيها <b>مثال حقيقي + عيب + تحسين</b> هي اللي بتفرق.</div>
+</section>
+</main>
+</div>
+<script>
+(() => {
+  const KEY = 'ppo-guide-done-v1';
+  let done;
+  try { done = new Set(JSON.parse(localStorage.getItem(KEY) || '[]')); } catch { done = new Set(); }
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify([...done])); } catch {} };
+  const items = [...document.querySelectorAll('details.qa')];
+
+  // "studied" checkbox in each summary
+  items.forEach((d) => {
+    const label = document.createElement('label');
+    label.className = 'mark done';
+    label.innerHTML = '<input type="checkbox"> تمام';
+    const box = label.querySelector('input');
+    box.checked = done.has(d.dataset.id);
+    label.addEventListener('click', (e) => e.stopPropagation());
+    box.addEventListener('change', () => {
+      box.checked ? done.add(d.dataset.id) : done.delete(d.dataset.id);
+      save(); updateProgress(); applyFilters(d.closest('section'));
+    });
+    d.querySelector('summary').appendChild(label);
+  });
+
+  function updateProgress() {
+    const n = items.filter((d) => done.has(d.dataset.id)).length;
+    document.getElementById('progressText').textContent = `${n} / ${items.length}`;
+    document.getElementById('progressBar').style.width = `${(n / items.length) * 100}%`;
+  }
+
+  // search + level filter + todo filter per section
+  const state = new Map();
+  document.querySelectorAll('.toolbar').forEach((bar) => {
+    const section = bar.closest('section');
+    state.set(section, { q: '', level: 'all', todo: false });
+    bar.querySelector('input').addEventListener('input', (e) => { state.get(section).q = e.target.value.trim().toLowerCase(); applyFilters(section); });
+    bar.querySelectorAll('button[data-level]').forEach((b) => b.addEventListener('click', () => {
+      bar.querySelectorAll('button[data-level]').forEach((x) => x.classList.remove('on'));
+      b.classList.add('on'); state.get(section).level = b.dataset.level; applyFilters(section);
+    }));
+    bar.querySelector('[data-action="todo"]').addEventListener('click', (e) => {
+      const s = state.get(section); s.todo = !s.todo; e.target.classList.toggle('on', s.todo); applyFilters(section);
+    });
+    bar.querySelector('[data-action="expand"]').addEventListener('click', (e) => {
+      const list = [...section.querySelectorAll('details.qa:not(.hidden)')];
+      const open = !list.every((d) => d.open);
+      list.forEach((d) => (d.open = open));
+      e.target.textContent = open ? 'قفل الكل' : 'فتح الكل';
+    });
+  });
+
+  function applyFilters(section) {
+    const s = state.get(section);
+    if (!s) return;
+    section.querySelectorAll('details.qa').forEach((d) => {
+      const okLevel = s.level === 'all' || d.dataset.level === s.level;
+      const okText = !s.q || d.textContent.toLowerCase().includes(s.q);
+      const okTodo = !s.todo || !done.has(d.dataset.id);
+      d.classList.toggle('hidden', !(okLevel && okText && okTodo));
+    });
+  }
+
+  // highlight current section in the side nav
+  const links = [...document.querySelectorAll('nav.side a')];
+  const obs = new IntersectionObserver((entries) => {
+    entries.forEach((en) => {
+      if (en.isIntersecting) links.forEach((a) => a.classList.toggle('active', a.getAttribute('href') === '#' + en.target.id));
+    });
+  }, { rootMargin: '-20% 0px -70% 0px' });
+  document.querySelectorAll('main > section').forEach((s) => obs.observe(s));
+
+  updateProgress();
+})();
+</script>
+</body>
+</html>

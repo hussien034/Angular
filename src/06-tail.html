@@ -1,0 +1,77 @@
+</main>
+</div>
+<script>
+(() => {
+  const KEY = 'ppo-guide-done-v1';
+  let done;
+  try { done = new Set(JSON.parse(localStorage.getItem(KEY) || '[]')); } catch { done = new Set(); }
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify([...done])); } catch {} };
+  const items = [...document.querySelectorAll('details.qa')];
+
+  // "studied" checkbox in each summary
+  items.forEach((d) => {
+    const label = document.createElement('label');
+    label.className = 'mark done';
+    label.innerHTML = '<input type="checkbox"> تمام';
+    const box = label.querySelector('input');
+    box.checked = done.has(d.dataset.id);
+    label.addEventListener('click', (e) => e.stopPropagation());
+    box.addEventListener('change', () => {
+      box.checked ? done.add(d.dataset.id) : done.delete(d.dataset.id);
+      save(); updateProgress(); applyFilters(d.closest('section'));
+    });
+    d.querySelector('summary').appendChild(label);
+  });
+
+  function updateProgress() {
+    const n = items.filter((d) => done.has(d.dataset.id)).length;
+    document.getElementById('progressText').textContent = `${n} / ${items.length}`;
+    document.getElementById('progressBar').style.width = `${(n / items.length) * 100}%`;
+  }
+
+  // search + level filter + todo filter per section
+  const state = new Map();
+  document.querySelectorAll('.toolbar').forEach((bar) => {
+    const section = bar.closest('section');
+    state.set(section, { q: '', level: 'all', todo: false });
+    bar.querySelector('input').addEventListener('input', (e) => { state.get(section).q = e.target.value.trim().toLowerCase(); applyFilters(section); });
+    bar.querySelectorAll('button[data-level]').forEach((b) => b.addEventListener('click', () => {
+      bar.querySelectorAll('button[data-level]').forEach((x) => x.classList.remove('on'));
+      b.classList.add('on'); state.get(section).level = b.dataset.level; applyFilters(section);
+    }));
+    bar.querySelector('[data-action="todo"]').addEventListener('click', (e) => {
+      const s = state.get(section); s.todo = !s.todo; e.target.classList.toggle('on', s.todo); applyFilters(section);
+    });
+    bar.querySelector('[data-action="expand"]').addEventListener('click', (e) => {
+      const list = [...section.querySelectorAll('details.qa:not(.hidden)')];
+      const open = !list.every((d) => d.open);
+      list.forEach((d) => (d.open = open));
+      e.target.textContent = open ? 'قفل الكل' : 'فتح الكل';
+    });
+  });
+
+  function applyFilters(section) {
+    const s = state.get(section);
+    if (!s) return;
+    section.querySelectorAll('details.qa').forEach((d) => {
+      const okLevel = s.level === 'all' || d.dataset.level === s.level;
+      const okText = !s.q || d.textContent.toLowerCase().includes(s.q);
+      const okTodo = !s.todo || !done.has(d.dataset.id);
+      d.classList.toggle('hidden', !(okLevel && okText && okTodo));
+    });
+  }
+
+  // highlight current section in the side nav
+  const links = [...document.querySelectorAll('nav.side a')];
+  const obs = new IntersectionObserver((entries) => {
+    entries.forEach((en) => {
+      if (en.isIntersecting) links.forEach((a) => a.classList.toggle('active', a.getAttribute('href') === '#' + en.target.id));
+    });
+  }, { rootMargin: '-20% 0px -70% 0px' });
+  document.querySelectorAll('main > section').forEach((s) => obs.observe(s));
+
+  updateProgress();
+})();
+</script>
+</body>
+</html>

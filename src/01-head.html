@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PPO Frontend — Architecture, Patterns &amp; Interview Guide</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --surface: #ffffff; --surface-2: #f0f2f5; --text: #1d2330; --muted: #5d6677;
+    --border: #e2e6ec; --accent: #2f5bd3; --accent-soft: #e8eefc; --good: #1f8a5b; --good-soft: #e5f4ec;
+    --warn: #b4630c; --warn-soft: #fcf0e1; --bad: #b9333a; --bad-soft: #fbe9ea;
+    --code-bg: #0f1522; --code-text: #e3e8f2; --radius: 10px;
+    --font: "Segoe UI", Tahoma, "Noto Sans Arabic", Arial, sans-serif;
+    --mono: "Cascadia Code", Consolas, "Courier New", monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #11151c; --surface: #181e27; --surface-2: #1f2632; --text: #e4e8ef; --muted: #9aa4b5;
+      --border: #2a3342; --accent: #7aa2ff; --accent-soft: #1e2a45; --good: #5cc79a; --good-soft: #17302a;
+      --warn: #f0a85a; --warn-soft: #34281a; --bad: #f07a80; --bad-soft: #3a1f23; --code-bg: #0b0f16;
+    }
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; scroll-padding-top: 16px; }
+  body { margin: 0; font-family: var(--font); background: var(--bg); color: var(--text); line-height: 1.75; font-size: 15.5px; }
+  a { color: var(--accent); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+
+  .layout { display: grid; grid-template-columns: 270px 1fr; min-height: 100vh; }
+  nav.side { position: sticky; top: 0; height: 100vh; overflow-y: auto; background: var(--surface); border-inline-start: 1px solid var(--border); padding: 20px 14px; }
+  nav.side h1 { font-size: 16px; margin: 0 0 4px; }
+  nav.side .sub { font-size: 12.5px; color: var(--muted); margin-bottom: 14px; }
+  nav.side ol { list-style: none; padding: 0; margin: 0; counter-reset: s; }
+  nav.side li a { display: flex; gap: 8px; padding: 6px 10px; border-radius: 7px; color: var(--text); font-size: 14px; }
+  nav.side li a::before { counter-increment: s; content: counter(s); color: var(--muted); min-width: 18px; font-variant-numeric: tabular-nums; }
+  nav.side li a:hover, nav.side li a.active { background: var(--accent-soft); color: var(--accent); text-decoration: none; }
+  .progress { margin-top: 18px; padding: 12px; background: var(--surface-2); border-radius: var(--radius); font-size: 13px; }
+  .bar { height: 7px; background: var(--border); border-radius: 9px; overflow: hidden; margin-top: 6px; }
+  .bar > span { display: block; height: 100%; width: 0; background: var(--good); transition: width .3s; }
+
+  main { padding: 32px 44px 80px; max-width: 1080px; }
+  section { margin-bottom: 56px; }
+  h2 { font-size: 25px; margin: 0 0 6px; }
+  h2 .en { font-size: 15px; color: var(--muted); font-weight: 500; margin-inline-start: 8px; }
+  h3 { font-size: 18.5px; margin: 28px 0 8px; }
+  .lead { color: var(--muted); margin: 0 0 18px; }
+  p { margin: 0 0 12px; }
+
+  .en-block, code, pre, .ltr { direction: ltr; text-align: left; unicode-bidi: isolate; }
+  code { font-family: var(--mono); font-size: 13.5px; background: var(--surface-2); padding: 1px 6px; border-radius: 5px; }
+  pre { font-family: var(--mono); background: var(--code-bg); color: var(--code-text); padding: 14px 16px; border-radius: var(--radius); overflow-x: auto; font-size: 13px; line-height: 1.6; margin: 10px 0 14px; }
+  pre code { background: none; padding: 0; color: inherit; }
+  .file { display: inline-block; direction: ltr; font-family: var(--mono); font-size: 12.5px; color: var(--muted); background: var(--surface-2); padding: 2px 8px; border-radius: 6px; margin: 2px 0 6px; word-break: break-all; }
+
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 18px 20px; margin-bottom: 14px; }
+  .grid { display: grid; gap: 12px; }
+  .g2 { grid-template-columns: repeat(2, 1fr); } .g3 { grid-template-columns: repeat(3, 1fr); } .g4 { grid-template-columns: repeat(4, 1fr); }
+  .stat { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px; }
+  .stat b { display: block; font-size: 24px; font-variant-numeric: tabular-nums; }
+  .stat span { font-size: 13px; color: var(--muted); }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 12px; }
+  .chip { direction: ltr; font-size: 12.5px; padding: 3px 10px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); }
+
+  .note { border-inline-start: 4px solid var(--accent); background: var(--accent-soft); padding: 10px 14px; border-radius: 8px; margin: 12px 0; font-size: 14.5px; }
+  .note.good { border-color: var(--good); background: var(--good-soft); }
+  .note.warn { border-color: var(--warn); background: var(--warn-soft); }
+  .note.bad { border-color: var(--bad); background: var(--bad-soft); }
+  .tag { display: inline-block; font-size: 11.5px; font-weight: 600; padding: 1px 8px; border-radius: 999px; margin-inline-end: 6px; vertical-align: middle; direction: ltr; }
+  .tag.jr { background: var(--good-soft); color: var(--good); }
+  .tag.mid { background: var(--accent-soft); color: var(--accent); }
+  .tag.sr { background: var(--warn-soft); color: var(--warn); }
+  .tag.bad { background: var(--bad-soft); color: var(--bad); }
+
+  table { width: 100%; border-collapse: collapse; font-size: 14px; margin: 8px 0 14px; background: var(--surface); border-radius: var(--radius); overflow: hidden; }
+  th, td { padding: 8px 12px; border-bottom: 1px solid var(--border); text-align: start; vertical-align: top; }
+  th { background: var(--surface-2); font-weight: 600; }
+  td.num { font-variant-numeric: tabular-nums; direction: ltr; text-align: left; }
+
+  /* architecture diagram */
+  .diagram { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 18px; }
+  .tier { display: grid; gap: 10px; margin-bottom: 10px; }
+  .box { border: 1.5px solid var(--border); border-radius: 9px; padding: 10px 12px; background: var(--surface-2); font-size: 13.5px; }
+  .box b { display: block; direction: ltr; text-align: center; font-size: 14px; }
+  .box small { display: block; color: var(--muted); text-align: center; }
+  .box.app { border-color: var(--accent); background: var(--accent-soft); }
+  .box.lib { border-color: var(--good); background: var(--good-soft); }
+  .box.be { border-color: var(--warn); background: var(--warn-soft); }
+  .arrow { text-align: center; color: var(--muted); font-size: 13px; margin: 4px 0 10px; }
+  .flow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; direction: ltr; margin: 10px 0; }
+  .flow .step { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px; font-size: 13px; font-family: var(--mono); }
+  .flow .to { color: var(--muted); }
+
+  /* Q&A */
+  .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 10px 0 16px; position: sticky; top: 0; background: var(--bg); padding: 8px 0; z-index: 2; }
+  .toolbar input { flex: 1; min-width: 220px; padding: 9px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); font: inherit; }
+  .toolbar button { padding: 8px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); cursor: pointer; font: inherit; font-size: 13.5px; }
+  .toolbar button.on { background: var(--accent); color: #fff; border-color: var(--accent); }
+  details.qa { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); margin-bottom: 8px; }
+  details.qa > summary { cursor: pointer; padding: 12px 16px; list-style: none; display: flex; gap: 8px; align-items: baseline; }
+  details.qa > summary::-webkit-details-marker { display: none; }
+  details.qa > summary .q { direction: ltr; text-align: left; flex: 1; font-weight: 600; }
+  details.qa > summary .done { margin-inline-start: auto; }
+  details.qa[open] > summary { border-bottom: 1px solid var(--border); }
+  details.qa .body { padding: 12px 18px 14px; }
+  details.qa .ans { direction: ltr; text-align: left; }
+  details.qa .ans ul { padding-left: 20px; margin: 6px 0; }
+  details.qa .ar { margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--border); font-size: 14.5px; }
+  details.qa.hidden { display: none; }
+  .scn h4 { margin: 14px 0 4px; font-size: 14.5px; color: var(--accent); }
+  .scn .ans ol { padding-left: 20px; margin: 6px 0; }
+  label.mark { font-size: 12.5px; color: var(--muted); display: inline-flex; gap: 4px; align-items: center; cursor: pointer; white-space: nowrap; }
+
+  .pattern-head { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+  .pattern-head h3 { margin: 0; }
+  .pattern-head .en { direction: ltr; color: var(--muted); font-size: 13.5px; }
+
+  @media (max-width: 900px) {
+    .layout { grid-template-columns: 1fr; }
+    nav.side { position: static; height: auto; }
+    main { padding: 20px 16px 60px; }
+    .g2, .g3, .g4 { grid-template-columns: 1fr; }
+  }
+  @media print { nav.side, .toolbar { display: none; } .layout { display: block; } details.qa { break-inside: avoid; } }
+</style>
+</head>
+<body>
+<div class="layout">
+<nav class="side" aria-label="Sections">
+  <h1>دليل مشروع PPO Frontend</h1>
+  <div class="sub">Architecture · Design Patterns · Interview</div>
+  <ol>
+    <li><a href="#start">ازاي تستخدم الدليل</a></li>
+    <li><a href="#overview">نظرة عامة</a></li>
+    <li><a href="#architecture">الـ Architecture</a></li>
+    <li><a href="#bootstrap">تشغيل التطبيق والـ Providers</a></li>
+    <li><a href="#http">رحلة الـ Request</a></li>
+    <li><a href="#routing">الـ Routing والصلاحيات</a></li>
+    <li><a href="#shell">الـ UI Shell والجداول</a></li>
+    <li><a href="#state">الـ State: Signals و RxJS</a></li>
+    <li><a href="#patterns">الـ Design Patterns</a></li>
+    <li><a href="#modern">Angular الحديث بالأرقام</a></li>
+    <li><a href="#smells">نقاط الضعف والتحسين</a></li>
+    <li><a href="#qa">أسئلة الإنترفيو</a></li>
+    <li><a href="#scenarios">Technical Scenarios</a></li>
+    <li><a href="#path">خطة التعلّم</a></li>
+  </ol>
+  <div class="progress">
+    <div>تقدّمك في المذاكرة: <b id="progressText">0 / 0</b></div>
+    <div class="bar"><span id="progressBar"></span></div>
+  </div>
+</nav>
+<main>

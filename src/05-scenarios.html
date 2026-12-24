@@ -1,0 +1,217 @@
+<section id="scenarios">
+  <h2>Technical Scenarios <span class="en">"This happened — what would you do?"</span></h2>
+  <p class="lead">كل سيناريو هنا حصل فعلاً في المشروع، ومعاه رقم الـ commit أو التيكت. السيناريو ماشي بالترتيب ده: <b>المشكلة ← تسأل إيه الأول ← التحليل ← الحل ← البدائل ← سؤال المتابعة</b>.</p>
+  <div class="toolbar" data-scope="scenarios">
+    <input type="search" placeholder="ابحث في السيناريوهات… (race, cache, form, popup)" aria-label="Search scenarios">
+    <button data-level="all" class="on">الكل</button>
+    <button data-level="mid">Mid</button>
+    <button data-level="sr">Senior</button>
+    <button data-action="todo">اللي لسه</button>
+    <button data-action="expand">فتح الكل</button>
+  </div>
+
+  <details class="qa scn" data-level="mid" data-id="s01"><summary><span class="tag mid">Mid</span><span class="q">Users click "Save" twice and the serial number is consumed twice.</span></summary><div class="body"><div class="ans">
+    <h4>Clarify first</h4> Does it happen on slow network only? Is it the button, the Enter key, or both? Does the backend create two records or only burn a number?
+    <h4>Analysis</h4> No in-flight state: the button stays enabled and <code>save()</code> is re-entrant, so each click sends a POST and the backend takes a new serial each time.
+    <h4>Solution</h4>
+<pre><code>save(): void {
+  if (this.isSaving()) return;              // guard (covers Enter key too)
+  this.isSaving.set(true);
+  request$.pipe(finalize(() =&gt; this.isSaving.set(false))).subscribe(...);
+}
+// &lt;button [disabled]="isSaving()"&gt; @if (isSaving()) { &lt;mat-spinner diameter="20"/&gt; }</code></pre>
+    <h4>Alternatives</h4> <code>exhaustMap</code> on a click Subject; a reusable submit-guard directive. The real guarantee is on the backend: an idempotency key or a unique constraint.
+    <h4>Follow-up</h4> "You fixed this in 50 forms one by one — how would you centralize it?"
+  </div><div class="ar">commit <code>c977bc954</code> (#65253)، وسلسلة #97083. الـ disabled button لوحده مش كفاية، لأن Enter أو submit من الكود ممكن يبعتوا تاني.</div></div></details>
+
+  <details class="qa scn" data-level="mid" data-id="s02"><summary><span class="tag mid">Mid</span><span class="q">The Save button does nothing when clicked. No error in the console.</span></summary><div class="body"><div class="ans">
+    <h4>Clarify first</h4> Is the button inside the <code>&lt;form&gt;</code>? Is there a network request at all? Is the form invalid with hidden errors?
+    <h4>Analysis</h4> <code>type="submit"</code> only submits its enclosing form. The button was rendered in the side-panel footer, outside the form.
+    <h4>Solution</h4> Use <code>type="button" (click)="submitForm()"</code>, or keep <code>type="submit"</code> and link it with <code>form="form-id"</code>.
+<pre><code>&lt;form id="outgoing-incoming-form" (ngSubmit)="save()"&gt;...&lt;/form&gt;
+&lt;button type="submit" form="outgoing-incoming-form"&gt;حفظ&lt;/button&gt;</code></pre>
+    <h4>Follow-up</h4> "Why might an invalid form look like 'nothing happens'?" — <code>markAllAsTouched()</code> is needed to show errors.
+  </div><div class="ar">commit <code>60b93ca7f</code> (#96630). وشاشة الصادر والوارد بتستخدم <code>form="..."</code> للسبب ده بالظبط.</div></div></details>
+
+  <details class="qa scn" data-level="mid" data-id="s03"><summary><span class="tag mid">Mid</span><span class="q">In edit mode, only one of four "locked" fields stays disabled; the others become editable.</span></summary><div class="body"><div class="ans">
+    <h4>Analysis</h4> The fields used <code>[disabled]="isEditMode()"</code> next to a reactive form control. The FormControl owns the disabled state, so its own status wins on the next status change.
+    <h4>Solution</h4>
+<pre><code>const EDIT_LOCKED_CONTROLS = ['prosecutionId', 'luCaseTypeId', 'mailClassificationId', 'fileDate'] as const;
+for (const name of EDIT_LOCKED_CONTROLS) this.form.get(name)?.disable({ emitEvent: false });
+// build the body from each control's .value (form.value drops disabled controls)</code></pre>
+    <h4>Follow-up</h4> "QC now says they need to edit those fields. What do you do?" — It's a requirement conflict: ask the BA, and check that the backend regenerates the serial number.
+  </div><div class="ar">commit <code>7c76ac467</code> (#85184)، وبعده تيكت QC طالب العكس، وده اتناقش في نفس الشغل.</div></div></details>
+
+  <details class="qa scn" data-level="sr" data-id="s04"><summary><span class="tag sr">Senior</span><span class="q">A settings screen crashes with "Maximum call stack size exceeded".</span></summary><div class="body"><div class="ans">
+    <h4>Clarify first</h4> When exactly? On load or on changing a specific field? Look at the stack trace for repeating frames.
+    <h4>Analysis</h4> In a config-driven form, field A filters on B's <code>valueChanges</code> and B's visibility watches A. Re-applying validators called <code>updateValueAndValidity()</code>, which emits <code>valueChanges</code>, so the two fields kept triggering each other.
+    <h4>Solution</h4>
+<pre><code>control.updateValueAndValidity(field.silentValidation ? { emitEvent: false } : undefined);
+// "a validator change is not a value change"</code></pre>
+    <h4>Alternatives</h4> <code>distinctUntilChanged()</code> on the listeners; derive visibility with <code>computed</code> from <code>toSignal(valueChanges)</code>.
+    <h4>Follow-up</h4> "How do you test it?" — a spec that builds the config and changes the field once (added in <code>service.config.spec.ts</code>).
+  </div><div class="ar">commit <code>bec4ebdef</code> (#92881).</div></div></details>
+
+  <details class="qa scn" data-level="mid" data-id="s05"><summary><span class="tag mid">Mid</span><span class="q">Search results sometimes show data for an older search.</span></summary><div class="body"><div class="ans">
+    <h4>Analysis</h4> Out-of-order responses: a slow earlier request arrives after a newer one and overwrites the table.
+    <h4>Solution</h4> Only the latest request may win: <code>switchMap</code>, or unsubscribe the previous subscription manually. Also disable Search while loading.
+<pre><code>this.#searchSub?.unsubscribe();
+this.dataSource.isLoadingResults.set(true);
+this.#searchSub = this.#globalService.httpPost(...).subscribe(...);</code></pre>
+    <h4>Follow-up</h4> "Which operator for search, which for save, which for a queue?" — switchMap / exhaustMap / concatMap.
+  </div><div class="ar">commit <code>6b00a2f98</code> (#79644). و<code>CustomDataSource</code> بيستخدم <code>switchMap</code> لنفس السبب.</div></div></details>
+
+  <details class="qa scn" data-level="sr" data-id="s06"><summary><span class="tag sr">Senior</span><span class="q">The same lookup API is called 8 times when a page opens.</span></summary><div class="body"><div class="ans">
+    <h4>Clarify first</h4> Are they at the same moment (shell + page + table rows) or spread over time? Same headers (user/screen code)?
+    <h4>Analysis</h4> Many independent components request the same data in parallel.
+    <h4>Solution</h4> A dedupe interceptor: identical in-flight GETs share one request; the entry is removed in <code>finalize</code> so nothing is cached; each subscriber gets <code>structuredClone</code> of the body.
+    <h4>Alternatives</h4> A shared service with <code>shareReplay</code> + TTL for data that is truly reusable; load lookups once at a higher level.
+    <h4>Follow-up</h4> "Why include headers in the key?" — different users or screen codes may get different data.
+  </div><div class="ar">commits <code>a8c27061d</code> و<code>7177ce6c1</code> (#79658): <code>in-flight-get-dedupe.interceptor.ts</code>.</div></div></details>
+
+  <details class="qa scn" data-level="sr" data-id="s07"><summary><span class="tag sr">Senior</span><span class="q">A wizard fetches the same record 3–5 times while the user moves between steps.</span></summary><div class="body"><div class="ans">
+    <h4>Solution</h4> A small cache in the API service: <code>shareReplay({ bufferSize: 1, refCount: false })</code>, TTL of 10s, max 5 entries (evict oldest), evict on error, clone per reader, and <code>maxAgeMs = 0</code> after a write for read-after-write consistency.
+<pre><code>res$: http.get(url).pipe(
+  catchError(err =&gt; { this.#cache.delete(id); return throwError(() =&gt; err); }),
+  shareReplay({ bufferSize: 1, refCount: false }))</code></pre>
+    <h4>Follow-up</h4> "What are the two hard things in computer science?" — cache invalidation is one of them: TTL, invalidate on write, never cache errors.
+  </div><div class="ar">commit <code>19ec7a82a</code> (#79658): <code>extraction-request-api.service.ts</code>.</div></div></details>
+
+  <details class="qa scn" data-level="sr" data-id="s08"><summary><span class="tag sr">Senior</span><span class="q">When the token expires, 5 parallel requests each trigger their own refresh.</span></summary><div class="body"><div class="ans">
+    <h4>Analysis</h4> Token refresh stampede: no shared refresh state.
+    <h4>Solution</h4> Single-flight: keep one shared refresh observable and give it to every caller until it finishes.
+<pre><code>fresh(): Observable&lt;string | null&gt; {
+  if (!this.#refreshing) {
+    this.#refreshing = this.#refresh().pipe(
+      finalize(() =&gt; (this.#refreshing = null)),
+      shareReplay({ bufferSize: 1, refCount: false }));
+  }
+  return this.#refreshing;
+}</code></pre>
+    <h4>Follow-up</h4> "What happens to waiting requests if the refresh fails?" — they must error out (and the user is logged out), not hang forever.
+  </div><div class="ar">commit <code>503d93435</code> (#91486)، ونفس الفكرة في <code>TokenInterceptor</code> بـ <code>BehaviorSubject</code>.</div></div></details>
+
+  <details class="qa scn" data-level="mid" data-id="s09"><summary><span class="tag mid">Mid</span><span class="q">One section of a page shows empty dropdowns, but the same API works on another page.</span></summary><div class="body"><div class="ans">
+    <h4>Clarify first</h4> Compare the two requests in the Network tab — URL, params and headers.
+    <h4>Analysis</h4> The interceptor always sent the page's screen code header, and the backend scopes lookups by the role that owns that code. This section works under a different permission.
+    <h4>Solution</h4> Per-request override with <code>HttpContextToken</code>:
+<pre><code>export const SCREEN_CODE = new HttpContextToken&lt;string | null&gt;(() =&gt; null);
+http.get(url, { context: withScreenCode('EXTRACTION_REQUEST') });
+// interceptor: req.context.get(SCREEN_CODE) ?? screenCodeService.current()</code></pre>
+  </div><div class="ar">commits <code>507fa7cb3</code> و<code>4916e69cd</code> (#97056).</div></div></details>
+
+  <details class="qa scn" data-level="mid" data-id="s10"><summary><span class="tag mid">Mid</span><span class="q">Printing fails with "too many rows" but the user sees no message.</span></summary><div class="body"><div class="ans">
+    <h4>Analysis</h4> The request uses <code>responseType: 'blob'</code>, so the error body is also a Blob. The global error handler can't read JSON from it.
+    <h4>Solution</h4>
+<pre><code>if (error?.error instanceof Blob) {
+  error.error.text().then(text =&gt; {
+    const body = JSON.parse(text);
+    if (Number(body?.errorCode) === 5010) this.#globalService.showSnackbar(body.errorMsg, ERROR);
+  });
+}</code></pre>
+  </div><div class="ar">commit <code>b8b8dabb7</code> (#92788): <code>export.service.ts</code>.</div></div></details>
+
+  <details class="qa scn" data-level="sr" data-id="s11"><summary><span class="tag sr">Senior</span><span class="q">Slow PDF reports never open; fast ones do.</span></summary><div class="body"><div class="ans">
+    <h4>Analysis</h4> <code>window.open()</code> ran after the HTTP response, outside the user-gesture window, so the popup blocker killed it. Fast reports finished in time.
+    <h4>Solution</h4> Open a placeholder tab synchronously in the click handler, then set its location to the blob URL when it arrives. Close it on failure. Revoke the blob URL only after the tab closes, and fall back to a download if the popup is blocked.
+<pre><code>const tab = openPendingPdfTab();          // synchronous, inside the click
+http.post(...).pipe(finalize(() =&gt; { if (!shown) closePendingPdfTab(tab); }))
+tab.location.href = URL.createObjectURL(blob);</code></pre>
+    <h4>Follow-up</h4> "Why not revoke the URL immediately?" — the viewer's download button still needs it.
+  </div><div class="ar">commit <code>53e2f13ff</code> (#92788): <code>pdf-tab.util.ts</code>.</div></div></details>
+
+  <details class="qa scn" data-level="sr" data-id="s12"><summary><span class="tag sr">Senior</span><span class="q">User opens a result, presses Back, and all search criteria are gone.</span></summary><div class="body"><div class="ans">
+    <h4>Clarify first</h4> Is restoring the form values enough, or do cascading dropdowns clear dependent fields when re-patched?
+    <h4>Analysis</h4> Re-patching saved values didn't work because async cascading lookups reset dependent fields.
+    <h4>Solution</h4> A custom <code>RouteReuseStrategy</code> keeps opted-in pages alive (<code>data.keepAliveOnBack</code>) and reattaches only on browser back, within the same parent and for the same user; otherwise it destroys the stored component.
+    <h4>Alternatives</h4> A state store (<code>TableStateStore</code>), or query params in the URL — shareable and survives refresh.
+    <h4>Follow-up</h4> "Risks?" — memory leaks from detached views, and showing user A's page to user B.
+  </div><div class="ar">commit <code>0a76f4f4a</code> (#80312): <code>keep-alive-on-back.route-reuse-strategy.ts</code>.</div></div></details>
+
+  <details class="qa scn" data-level="sr" data-id="s13"><summary><span class="tag sr">Senior</span><span class="q">A report with many scanned attachments shows nothing until all of them load.</span></summary><div class="body"><div class="ans">
+    <h4>Solution</h4> Bounded concurrency + progressive rendering:
+<pre><code>const slots = refs.map(() =&gt; []);
+from(refs).pipe(
+  mergeMap((ref, i) =&gt; this.#loadScan(ref).pipe(map(scan =&gt; ({ i, scan }))), 6),
+  map(({ i, scan }) =&gt; { slots[i] = scan; return slots.flat(); }),   // keep order
+  tap(docs =&gt; this.scannedDocuments.set(docs)),                       // render progressively
+  last());</code></pre>
+    <h4>Follow-up</h4> "Why not forkJoin?" — it fires everything at once and emits only at the end.
+  </div><div class="ar">commit <code>5fedf0479</code> (#96792).</div></div></details>
+
+  <details class="qa scn" data-level="sr" data-id="s14"><summary><span class="tag sr">Senior</span><span class="q">After saving, removed items are sent again as "added" on the next save.</span></summary><div class="body"><div class="ans">
+    <h4>Analysis</h4> The child copied its input into local editable state once (a <code>hasInitialized</code> flag in an effect), so it never re-seeded when the parent reloaded fresh server data. The parent also kept old diffs.
+    <h4>Solution</h4> Re-seed when the input reference changes, and reset diffs on every server reload.
+<pre><code>const list = this.initialCasePermissions();
+if (list === this.#seededFrom) return;
+this.#seededFrom = list;   // re-seed on new server data</code></pre>
+    <h4>Alternatives</h4> <code>linkedSignal({ source: input, computation: ... })</code> does exactly this.
+  </div><div class="ar">commit <code>8ebcbb5b2</code> (#75801).</div></div></details>
+
+  <details class="qa scn" data-level="mid" data-id="s15"><summary><span class="tag mid">Mid</span><span class="q">The "remaining amount" goes back to the original value after a page refresh.</span></summary><div class="body"><div class="ans">
+    <h4>Analysis</h4> The value was computed from a client-side payment-history array; refresh emptied it. The client was acting as the source of truth.
+    <h4>Solution</h4> Load the truth from the server when the form opens:
+<pre><code>forkJoin({ total: httpGet(totalUrl), history: httpGet(historyUrl, { page: 0, size: 10 }) })
+  .subscribe(({ total, history }) =&gt;
+    showSidenav(PaymentFormComponent, { remainingAmount: history.content?.[0]?.remainingAmount ?? total }));</code></pre>
+  </div><div class="ar">commit <code>992565d5b</code> (#72008). القاعدة: السيرفر هو مصدر الحقيقة.</div></div></details>
+
+  <details class="qa scn" data-level="mid" data-id="s16"><summary><span class="tag mid">Mid</span><span class="q">A one-day period (end date = start date) is rejected.</span></summary><div class="body"><div class="ans">
+    <h4>Analysis</h4> Full <code>Date</code> objects were compared (including time) with <code>&gt;=</code>, and the picker's minimum was start + 1 day.
+    <h4>Solution</h4> Compare date-only values and allow equality:
+<pre><code>new Date(end).setHours(0, 0, 0, 0) &lt; new Date(start).setHours(0, 0, 0, 0)  // error only if end is before start</code></pre>
+    <h4>Follow-up</h4> Timezones: send dates as <code>dd-MM-yyyy</code> strings or UTC, never as local midnight Date objects.
+  </div><div class="ar">commit <code>3a540370b</code> (#96762).</div></div></details>
+
+  <details class="qa scn" data-level="mid" data-id="s17"><summary><span class="tag mid">Mid</span><span class="q">Arabic search misses results: "مدرسة" doesn't match "مدرسه".</span></summary><div class="body"><div class="ans">
+    <h4>Solution</h4> Normalize both the term and the text before comparing:
+<pre><code>export const normalizeSearchText = (v) =&gt; toLatinDigits(v)
+  .replace(/[أإآٱ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه')
+  .replace(/[\u064B-\u065F\u0670\u0640]/g, '')     // tashkeel + tatweel
+  .replace(/\s+/g, ' ').trim().toLowerCase();</code></pre>
+    <h4>Follow-up</h4> "Client or server?" — Client works for small in-memory lists; for paged server search use DB collation or a normalized column.
+  </div><div class="ar">commit <code>4a312a172</code> (#96158): <code>arabic-search.util.ts</code>.</div></div></details>
+
+  <details class="qa scn" data-level="sr" data-id="s18"><summary><span class="tag sr">Senior</span><span class="q">After claiming a task, the page doesn't show the new actions until refresh; the console shows a 409.</span></summary><div class="body"><div class="ans">
+    <h4>Analysis</h4> A race between the frontend's "re-run checks" call and the backend's own background job after the claim — both write the same row, one gets 409 (unique constraint).
+    <h4>Solution</h4> Treat 409 as a signal to recover: poll until the job settles (no pending checks and two identical reads), then re-run only if still stale. Bound the attempts and cancel on destroy.
+    <h4>Follow-up</h4> "Polling vs SSE vs WebSocket?" — polling is simplest and fine for short bounded waits; push is better for long or frequent updates.
+  </div><div class="ar">commits <code>0ccdd0622</code> (#95504) و<code>ca97a8f48</code> (#93213).</div></div></details>
+
+  <details class="qa scn" data-level="sr" data-id="s19"><summary><span class="tag sr">Senior</span><span class="q">QC reports a bug, but the code shows the behavior was implemented on purpose in another ticket.</span></summary><div class="body"><div class="ans">
+    <h4>Approach</h4>
+    <ol>
+      <li>Find where the behavior comes from (<code>git log -S</code>, blame) and which ticket introduced it.</li>
+      <li>Check which layer owns the rule — frontend validation, backend constraint, or both.</li>
+      <li>Don't silently flip it: present both tickets to the BA and ask for one decision.</li>
+      <li>If it changes, scope it (only the affected screen), keep a safe default, and tell the backend if they must change too.</li>
+    </ol>
+  </div><div class="ar">ده اللي حصل مع "بيان مسجل من قبل" في رسوم الاستخراجات (قاعدة #96669)، ومع قفل حقول الصادر والوارد (#85184).</div></div></details>
+
+  <details class="qa scn" data-level="mid" data-id="s20"><summary><span class="tag mid">Mid</span><span class="q">A button is hidden for a user without permission, but the user can still do the action. How?</span></summary><div class="body"><div class="ans">
+    <h4>Analysis</h4> Hiding UI is not security. The user can call the API directly (DevTools, Postman), or reach the screen through another route without a guard.
+    <h4>Solution</h4> Enforce authorization on the backend for every endpoint, add <code>CanMatch</code> guards on routes, and keep <code>*hasRole</code> for UX only.
+  </div><div class="ar"><code>*hasRole</code> و<code>roleGuard</code> UX بس، والحماية الحقيقية لازم تبقى في الباك إند.</div></div></details>
+</section>
+
+<section id="path">
+  <h2>خطة التعلّم <span class="en">Suggested reading order</span></h2>
+  <p class="lead">افتح الملفات دي بالترتيب ده في VS Code. كل يوم ساعة، وفي أسبوعين تكون فاهم المشروع كويس.</p>
+  <table>
+    <tr><th>اليوم</th><th>اقرا</th><th>ركّز على</th></tr>
+    <tr><td class="num">1</td><td class="ltr"><code>angular.json</code>, <code>tsconfig.json</code>, <code>package.json</code></td><td>المشاريع والـ aliases والـ scripts</td></tr>
+    <tr><td class="num">2</td><td class="ltr"><code>ppo-customer-portal/src/app/app.config.ts</code>, <code>shared/utils/locale-provider.ts</code></td><td>الـ providers والـ zoneless والـ locale</td></tr>
+    <tr><td class="num">3</td><td class="ltr"><code>app.routes.ts</code>, <code>shared/guards/*</code>, <code>roles.service.ts</code>, <code>has-role.directive.ts</code></td><td>الـ lazy loading والصلاحيات</td></tr>
+    <tr><td class="num">4</td><td class="ltr"><code>shared/interceptors/*</code></td><td>Chain of Responsibility والـ token refresh والـ dedupe والـ HttpContext</td></tr>
+    <tr><td class="num">5</td><td class="ltr"><code>global.service.ts</code>, <code>_apis.service.ts</code></td><td>Facade وRegistry، وعيوبهم</td></tr>
+    <tr><td class="num">6</td><td class="ltr"><code>_sidenav-wrapper.service.ts</code>, <code>components/dashboard/dashboard.component.ts</code></td><td>Dynamic components والـ back stack</td></tr>
+    <tr><td class="num">7</td><td class="ltr"><code>utils/custom-data-source.util.ts</code>, <code>criteria-required-data-source.util.ts</code></td><td>Template Method و<code>switchMap</code> والـ signals</td></tr>
+    <tr><td class="num">8</td><td class="ltr"><code>outgoing-incoming/*</code> (form, view, table)</td><td>شاشة كاملة من أولها لآخرها: typed form وeffect وsave guard وCreateRecordFn</td></tr>
+    <tr><td class="num">9</td><td class="ltr"><code>fees/shared/case-fee-items-rule</code>, <code>select-search-field</code></td><td>components مشتركة بتتظبط بالـ inputs</td></tr>
+    <tr><td class="num">10</td><td class="ltr"><code>core/route-reuse/*</code>, <code>family-services/src/integration/*</code></td><td>Strategy وDependency Inversion</td></tr>
+    <tr><td class="num">11</td><td class="ltr"><code>view-report/abstract-report-page.base.ts</code></td><td>Template Method مع hooks، وعيوب الوراثة</td></tr>
+    <tr><td class="num">12</td><td class="ltr">الـ commits في قسم السيناريوهات (<code>git show &lt;hash&gt;</code>)</td><td>شوف الـ diff وإزاي اتحلت المشكلة</td></tr>
+    <tr><td class="num">13–14</td><td>أسئلة الإنترفيو</td><td>جاوب بصوت عالي بالإنجليزي، وعلّم ✓</td></tr>
+  </table>
+  <div class="note good"><b>نصيحة للإنترفيو:</b> متقولش "أنا أعرف الـ Facade pattern" وتسكت. قول: "عندنا <code>GlobalService</code> كـ facade قدام الـ snackbar والـ dialogs والـ HTTP، وده سهّل الاستخدام، بس كبر بزيادة، ولو هحسّنه كنت هقسّمه كذا." الإجابة اللي فيها <b>مثال حقيقي + عيب + تحسين</b> هي اللي بتفرق.</div>
+</section>
